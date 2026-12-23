@@ -208,3 +208,48 @@ test('extractToolPayload folds and unwraps payloads', () => {
   assert.equal(textOnly.text, 'plain answer');
   assert.throws(() => extractToolPayload({ content: [{ type: 'text', text: 'bad' }], isError: true }), /bad/);
 });
+
+test('crewRead exposes only allow-listed read actions and arguments', async () => {
+  const calls = [];
+  const state = {
+    page1: { tools: [] }, page2: { tools: [] },
+    onCall: (params) => {
+      calls.push(params);
+      if (params.name === 'workbuddy_agent_manage' && params.arguments.action === 'list') {
+        return { ok: true, total: 15, agents: [{ id: 'a1', name: '苦力兔', enabled: true }] };
+      }
+      if (params.name === 'workbuddy_planner_manage') {
+        return { ok: true, nodes: [{ nodeRef: 'mapping:p1', name: 'N1', online: true }] };
+      }
+      return { ok: true };
+    },
+  };
+  const fake = makeFetch(baseHandlers(state));
+  const registry = new Registry({ servers: SERVERS, getToken: async () => '', fetchImpl: fake.fetch });
+
+  const agents = await registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'list', fields: 'fields', limit: '50' });
+  assert.equal(agents.total, 15);
+  const planner = await registry.crewRead('crew', 'workbuddy_planner_manage', { action: 'get' });
+  assert.equal(planner.nodes[0].online, true);
+
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'delete', agentId: 'a1' }),
+    (err) => err.code === 'FORBIDDEN_TOOL');
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'list', bogus: 'x' }),
+    (err) => err.code === 'FORBIDDEN_TOOL');
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'detail' }),
+    (err) => err.code === 'INVALID_PARAM');
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_task_chat', { taskId: 't1' }),
+    (err) => err.code === 'FORBIDDEN_TOOL');
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_task_status', { taskId: 't1', detail: 'full' }),
+    (err) => err.code === 'INVALID_PARAM');
+  await assert.rejects(
+    () => registry.crewRead('crew', 'workbuddy_memory_recall', {}),
+    (err) => err.code === 'INVALID_PARAM');
+  assert.equal(calls.length, 2, 'rejected calls never reach the MCP server');
+  registry.close();
+});

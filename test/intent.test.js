@@ -165,3 +165,43 @@ test('helpers', () => {
   assert.equal(args.junk, undefined);
   assert.throws(() => _internal.validateArgs({ required: ['n'], properties: { n: {} } }, {}));
 });
+
+test('injects Crewmate read-only MCP tools and executes the model tool call', async () => {
+  const calls = [];
+  const crewRegistry = {
+    server: (id) => ({ id }),
+    crewRead: async (serverId, toolName, args) => {
+      calls.push({ serverId, toolName, args });
+      return { ok: true, total: 15, agents: [{ id: 'a1', name: '苦力兔', enabled: true }] };
+    },
+  };
+  const llm = {
+    requests: [],
+    async *stream(options) {
+      this.requests.push(options);
+      const text = this.requests.length === 1
+        ? '{"kind":"tool","server":"crew","tool":"workbuddy_agent_manage","args":{"action":"list","fields":"fields","limit":"50"}}'
+        : '{"kind":"answer","text":"Crewmate 上共有 15 个已启用的智能体可以先待命。"}';
+      yield { type: 'text-delta', index: 0, text };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  };
+  const out = await decide({
+    llm, provider: 'p', model: 'm',
+    settings: { servers: [{ id: 'crew', label: 'Crewmate', kind: 'crew', enabled: true }] },
+    registry: crewRegistry,
+    text: '现在有多少智能体可以待命', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.match(out.text, /15 个/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].toolName, 'workbuddy_agent_manage');
+  assert.equal(calls[0].args.action, 'list');
+  // The model prompt must actually contain the Crewmate MCP catalog and returned tool data.
+  const system = llm.requests[0].messages[0].content[0].text;
+  assert.match(system, /workbuddy_agent_manage/);
+  const toolTurn = llm.requests[1].messages.find((m) => m.role === 'user' && String(m.content[0].text).includes('"tool":"crew/workbuddy_agent_manage"'));
+  assert.ok(toolTurn, 'tool result fed back to model');
+  assert.match(toolTurn.content[0].text, /15/);
+  assert.match(toolTurn.content[0].text, /苦力兔/);
+});

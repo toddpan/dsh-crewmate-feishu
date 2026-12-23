@@ -21,7 +21,7 @@ Crewmate 任务与飞书机器人的 DeepSeek Harness 插件：通过 MCP 派发
 - **设置页内置自检**：点「测试凭证」即可校验 App ID / Secret 并显示机器人名称；保存后展示真实长连接状态与失败原因；飞书接入步骤内置折叠指引；高级项收纳在折叠区域。LLM Provider / 模型使用下拉选择，默认跟随 DSH 默认模型，不用手填。
 - **收到即回执**：自然语言消息先回复「收到，正在处理…」，模型路由完成后再回复最终结果。
 - **会话与任务绑定**：会话键 = 机器人 + 会话 + 话题 + 发送者。已绑定的任务（无论运行中还是已结束）会接收后续消息作为追问（`send`）；只有显式 `/new` 解绑后，下一条执行描述才创建新任务 —— 不会每句话都新建任务。
-- **意图路由**：普通消息由 DSH 默认模型（或插件设置里的 provider/model）判断：直接回答 / 查询状态 / 派发执行。模型不能改写派发内容、指定目标 taskId、或直接调用取消/删除等写操作。
+- **意图路由与只读 MCP 注入**：普通消息由 DSH 默认模型判断为回答 / 查状态 / 派发执行；模型可调用注入的 Crewmate 只读 MCP 工具（智能体列表、节点在线、项目、团队、任务列表等）再据实回答，也能使用工具型 MCP 的只读工具。写操作与混合工具的写 action 被白名单禁止；模型不能改写派发内容或指定目标 taskId。
 - **可靠性**：按 `message_id` 幂等去重；按会话串行处理；任务创建失败且结果未知时登记「待确认」，后台按标题对账自动绑定，也可在页面手动绑定/忽略；后台轮询（默认 20 秒，可配）跟踪状态变化，按设置推送飞书通知（每次变化 / 仅终态 / 关闭）；历史按保留天数清理；状态持久化（storageDomain 或内置 JSON 存储），Host 重启后会话绑定不丢。
 
 ### 飞书命令
@@ -76,7 +76,7 @@ A DeepSeek Harness plugin that connects **Crewmate** (the WorkBuddy multi-agent 
 - **One-click access approval**: when an unknown user DMs the bot or mentions it in a group, the request appears in Settings under “Pending access requests”; one click adds the user/group to the whitelist (manual whitelists still supported).
 - **Built-in connection test**: “Test credentials” validates App ID/Secret and shows the bot name; after saving, the real long-connection status or failure reason is displayed. Setup steps and advanced options are collapsed to keep the page simple. LLM provider and model are dropdowns populated from DSH, defaulting to the DSH default model — no manual typing.
 - **Conversation-to-task binding**: a bound task — running or finished — receives follow-ups; only an explicit `/new` unbinds, so ordinary follow-up messages never spawn duplicate tasks.
-- **Local-model intent routing**: the DSH model decides answer vs. status vs. dispatch; it cannot rewrite dispatched content or pick target tasks.
+- **Local-model intent routing + read-only MCP injection**: the DSH model decides answer vs. status vs. dispatch, and can call injected Crewmate read-only MCP queries (agents, online nodes, projects, teams, task lists) or read-only tools from tool-type MCP servers before answering. Write operations and write actions of mixed tools are allow-list blocked; the model cannot rewrite dispatched content or pick target tasks.
 - **Reliability**: per-`message_id` dedup, per-conversation serialization, reconciliation of unconfirmed task creations, background polling with configurable Feishu notifications, retention-based cleanup, and durable state that survives Host restarts.
 
 See the [Chinese section](#中文) for full details, setup steps, commands and the known limitations.
