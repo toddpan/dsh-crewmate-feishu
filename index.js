@@ -379,8 +379,26 @@ export async function apply(ctx, config) {
     const text = stripBotMention(event);
     const cmd = parseCommand(text);
     const server = primaryServer();
-    const binding = tables.conversations.get(key);
-    const boundTask = binding?.taskId ? tables.tasks.get(binding.taskId) : undefined;
+    let binding = tables.conversations.get(key);
+    let boundTask = binding?.taskId ? tables.tasks.get(binding.taskId) : undefined;
+    // A settings edit can remove/rename the MCP connection while the Feishu
+    // conversation remains bound to a task. dsh-im keeps channel routing tied
+    // to a live runtime; apply the same rule here and repair stale task routes
+    // against the currently selected enabled Crewmate server.
+    if (boundTask && server) {
+      let taskServerAvailable = false;
+      try { taskServerAvailable = Boolean(registry.server(boundTask.serverId)); } catch { /* stale server id */ }
+      if (!taskServerAvailable) {
+        boundTask = { ...boundTask, serverId: server.id };
+        binding = { ...binding, taskServerId: server.id, updatedAt: Date.now() };
+        await tables.tasks.put(boundTask.taskId, boundTask);
+        await tables.conversations.put(key, binding);
+        await audit({
+          action: 'task.route.rebound', source: 'feishu', status: 'ok', taskId: boundTask.taskId,
+          detail: `stale MCP connection replaced with ${server.id}`,
+        });
+      }
+    }
     let assistantContext;
     try {
       switch (cmd.kind) {
