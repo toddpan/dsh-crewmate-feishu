@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Crewmate 任务与飞书",
-    "description": "通过 MCP 派发 Crewmate（WorkBuddy）任务并在任务工作台管理；飞书机器人消息可创建任务或续派到已绑定任务。支持多个可配置 MCP，由本地模型判断直接回答还是续派任务。",
+    "description": "通过 MCP 派发 Crewmate（WorkBuddy）任务并在任务工作台管理。飞书机器人使用独立应用凭证经官方 SDK 长连接接入，只安装本插件即可工作，无需其他 IM 插件。支持多个可配置 MCP，由本地模型判断直接回答还是续派任务。",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -18,22 +18,32 @@ window.__ModuleLoader__.load({
         running: 'running', queuedSent: 'Sent (queued: the task will pick it up after its current turn)',
         sent: 'Sent', interrupted: 'Interrupted', cancelled: 'Cancelled', deleted: 'Deleted', answered: 'Answer submitted',
         openConsole: 'Open in Crewmate', copyId: 'Copy ID',
-        settingsGeneral: 'General', settingsServers: 'MCP servers', settingsFeishu: 'Feishu bot',
-        addServer: 'Add server', removeServer: 'Remove', test: 'Test',
+        settingsGeneral: 'Advanced settings', settingsServers: 'Crewmate MCP', settingsFeishu: 'Feishu bot',
+        addServer: 'Add another MCP', removeServer: 'Remove', test: 'Test',
         name: 'Name', url: 'MCP URL', kind: 'Kind', crew: 'Crewmate', tool: 'Tool server',
         allow: 'Allowed tools (comma separated)', description: 'Notes', token: 'API token',
-        tokenSet: 'Configured', clearToken: 'Clear stored token', primary: 'Primary Crewmate connection',
-        provider: 'LLM provider (empty = host default)', model: 'LLM model',
-        pollSeconds: 'Poll interval (seconds)', notify: 'Notify on', notifyChanges: 'any change', notifyFinal: 'final state only', notifySilent: 'never (silent)',
+        tokenSet: 'Configured (leave blank to keep)', clearToken: 'Clear saved token', primary: 'Use as primary Crewmate connection',
+        provider: 'LLM provider (blank = host default)', model: 'LLM model',
+        pollSeconds: 'Poll interval (seconds)', notify: 'Feishu notifications', notifyChanges: 'Every change', notifyFinal: 'Final state only', notifySilent: 'Off',
         retentionDays: 'Keep history (days)',
-        enabled: 'Enabled', mode: 'Access mode', bridge: 'Bridge via dsh-im (shared bot, exclusive intake)',
-        direct: 'Direct app (dedicated Feishu app required)',
-        bot: 'Bot account', appId: 'App ID', domain: 'Platform', feishuDomain: 'Feishu', larkDomain: 'Lark',
-        secret: 'App secret', secretSet: 'Configured', clearSecret: 'Clear stored secret',
+        enabled: 'Enable Feishu bot', serverEnabled: 'Enabled',
+        appId: 'App ID', domain: 'Platform', feishuDomain: 'Feishu', larkDomain: 'Lark',
+        secret: 'App Secret', secretSet: 'Configured (leave blank to keep)', clearSecret: 'Clear saved secret',
         users: 'Allowed users (open_id, one per line)', groups: 'Allowed groups (chat_id, one per line)',
-        requireMention: 'Require @mention in groups', projectId: 'Default project (optional)', fetchProjects: 'Load projects',
-        save: 'Save settings', saved: 'Saved', saving: 'Saving…',
-        feishuOn: 'Feishu connected', feishuOff: 'Feishu offline',
+        requireMention: 'Require @mention in group chats', projectId: 'Default project (optional)', fetchProjects: 'Load projects',
+        save: 'Save settings', saved: 'Saved', saving: 'Saving…', saveConnect: 'Save & connect',
+        feishuOn: 'Connected', feishuOff: 'Offline', feishuConnecting: 'Connecting',
+        feishuGuide: 'How to connect the Feishu bot',
+        feishuStep1: 'In Feishu Open Platform, create a custom app and enable the Bot feature.',
+        feishuStep2: 'Event subscription: choose "Connect via long connection" and add im.message.receive_v1.',
+        feishuStep3: 'Publish the app version, then fill App ID / App Secret below and click Save & connect.',
+        feishuTest: 'Test credentials', feishuTesting: 'Testing…', feishuTestOk: 'Credentials valid. Bot:',
+        secretHint: 'Only a dedicated Feishu app works with long connection; do not share it with another bot.',
+        appIdRequired: 'Please enter App ID',
+        accessRequests: 'Pending access requests',
+        accessHint: 'Message the bot first (private chat, or @mention in a group). The request appears here; click Allow.',
+        accessDm: 'DM user', accessGroup: 'Group', allow: 'Allow', ignore: 'Ignore',
+        advanced: 'Advanced options',
         pending: 'Unconfirmed task creation', bind: 'Bind', dismiss: 'Dismiss', pendingHint: 'Pick the task created for this request:',
         loadFailed: 'Load failed', empty: 'No tasks yet', pagePrev: 'Prev', pageNext: 'Next',
         pickServerFirst: 'Add a Crewmate MCP server first.',
@@ -51,22 +61,32 @@ window.__ModuleLoader__.load({
         running: '运行中', queuedSent: '已排队（任务会在当前回合结束后处理）',
         sent: '已发送', interrupted: '已打断', cancelled: '已取消', deleted: '已删除', answered: '答复已提交',
         openConsole: '在 Crewmate 打开', copyId: '复制 ID',
-        settingsGeneral: '通用', settingsServers: 'MCP 连接', settingsFeishu: '飞书机器人',
-        addServer: '添加连接', removeServer: '删除', test: '测试',
+        settingsGeneral: '高级设置', settingsServers: 'Crewmate MCP', settingsFeishu: '飞书机器人',
+        addServer: '再添加一个 MCP', removeServer: '删除', test: '测试',
         name: '名称', url: 'MCP 地址', kind: '类型', crew: 'Crewmate', tool: '工具服务',
         allow: '允许的工具（逗号分隔）', description: '备注', token: 'API 令牌',
-        tokenSet: '已配置', clearToken: '清除已存令牌', primary: '主 Crewmate 连接',
+        tokenSet: '已配置（留空保持不变）', clearToken: '清除已存令牌', primary: '作为主 Crewmate 连接',
         provider: 'LLM Provider（留空用宿主默认）', model: 'LLM 模型',
-        pollSeconds: '轮询间隔（秒）', notify: '状态通知', notifyChanges: '每次变化', notifyFinal: '仅终态', notifySilent: '关闭',
+        pollSeconds: '轮询间隔（秒）', notify: '飞书状态通知', notifyChanges: '每次变化', notifyFinal: '仅终态', notifySilent: '不通知',
         retentionDays: '历史保留（天）',
-        enabled: '启用', mode: '接入方式', bridge: '经 dsh-im 桥接（共用机器人，独占接入）',
-        direct: '独立应用（需要专用飞书应用）',
-        bot: '机器人账号', appId: 'App ID', domain: '平台', feishuDomain: '飞书', larkDomain: 'Lark',
-        secret: 'App Secret', secretSet: '已配置', clearSecret: '清除已存密钥',
+        enabled: '启用飞书机器人', serverEnabled: '启用',
+        appId: 'App ID', domain: '平台', feishuDomain: '飞书', larkDomain: 'Lark',
+        secret: 'App Secret', secretSet: '已配置（留空保持不变）', clearSecret: '清除已存密钥',
         users: '允许的用户（open_id，每行一个）', groups: '允许的群（chat_id，每行一个）',
-        requireMention: '群聊需要 @机器人', projectId: '默认项目（可选）', fetchProjects: '获取项目',
-        save: '保存设置', saved: '已保存', saving: '保存中…',
-        feishuOn: '飞书已连接', feishuOff: '飞书未连接',
+        requireMention: '群聊需要 @机器人', projectId: '默认项目（可选）', fetchProjects: '加载项目',
+        save: '保存设置', saved: '已保存', saving: '保存中…', saveConnect: '保存并连接',
+        feishuOn: '已连接', feishuOff: '未连接', feishuConnecting: '连接中',
+        feishuGuide: '如何接入飞书机器人',
+        feishuStep1: '在飞书开放平台创建企业自建应用，并在「添加应用能力」中启用机器人。',
+        feishuStep2: '事件订阅选择「使用长连接接收事件」，添加 im.message.receive_v1 事件。',
+        feishuStep3: '发布应用版本后，在下方填写 App ID 和 App Secret，点击「保存并连接」。',
+        feishuTest: '测试凭证', feishuTesting: '测试中…', feishuTestOk: '凭证有效，机器人：',
+        secretHint: '请使用独立的飞书应用；同一应用不要与其他机器人共用，否则会互相踢掉长连接。',
+        appIdRequired: '请填写 App ID',
+        accessRequests: '待授权请求',
+        accessHint: '先用飞书私聊机器人（或在群里 @机器人）发一条消息，请求会出现在这里，点「允许」即可使用。',
+        accessDm: '私聊用户', accessGroup: '群聊', allow: '允许', ignore: '忽略',
+        advanced: '高级选项',
         pending: '待确认的任务创建', bind: '绑定', dismiss: '忽略', pendingHint: '选择该请求对应的任务：',
         loadFailed: '加载失败', empty: '暂无任务', pagePrev: '上一页', pageNext: '下一页',
         pickServerFirst: '请先添加一个 Crewmate MCP 连接。',
@@ -145,6 +165,12 @@ window.__ModuleLoader__.load({
 .cf-footbtn:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .cf-badge{font-size:11px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;padding:1px 5px;color:var(--dsw-alias-label-secondary)}
 .cf-ask{border:1px solid var(--dsw-alias-state-warn-primary);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.cf-panel details>summary{cursor:pointer;color:var(--dsw-alias-label-secondary);font-size:12.5px}
+.cf-steps{margin:0;padding-left:18px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:4px;line-height:1.5}
+.cf-savebar{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;background:var(--dsw-alias-bg-base);z-index:1}
+.cf-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
+.cf-hint{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+.cf-note{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px;background:var(--dsw-alias-bg-layer-2);font-size:12.5px;line-height:1.5}
 `;
 
     function Style() { return h('style', null, CSS); }
@@ -420,56 +446,70 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = React.useState('');
       const [error, setError] = React.useState('');
       const [busy, setBusy] = React.useState(false);
-
-      React.useEffect(() => {
-        setServers(initial.servers ?? []);
-        setPrimary(initial.primary ?? '');
-        setProvider(initial.provider ?? '');
-        setModel(initial.model ?? '');
-        setPollSeconds(initial.pollSeconds ?? 20);
-        setNotify(initial.notify ?? 'changes');
-        setRetentionDays(initial.retentionDays ?? 14);
-        setFeishu({ ...(initial.feishu ?? {}) });
-      }, [info?.settings]);
+      const [testing, setTesting] = React.useState(false);
 
       const patchServer = (id, patch) => setServers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+      const toggleFeishu = (patch) => setFeishu((f) => ({ ...f, ...patch }));
 
-      const buildPayload = () => ({
-        servers: servers.map((s) => ({
-          ...s,
-          ...(tokens[s.id] ? { token: tokens[s.id] } : {}),
-          ...(tokens[`${s.id}__clear`] ? { clearToken: true } : {}),
-        })),
-        primary, provider, model,
-        pollSeconds: Number(pollSeconds) || 20,
-        notify, retentionDays: Number(retentionDays) || 14,
-        feishu: {
-          ...feishu,
-          users: String(feishu.usersText ?? toLines(feishu.users)),
-          groups: String(feishu.groupsText ?? toLines(feishu.groups)),
-          ...(secret ? { secret } : {}),
-          ...(feishu.clearSecret ? { clearSecret: true } : {}),
-        },
-      });
+      const buildPayload = () => {
+        const users = String(feishu.usersText ?? toLines(feishu.users)).split('\n').map((x) => x.trim()).filter(Boolean);
+        const groups = String(feishu.groupsText ?? toLines(feishu.groups)).split('\n').map((x) => x.trim()).filter(Boolean);
+        return {
+          servers: servers.map((s) => ({
+            ...s,
+            ...(tokens[s.id] ? { token: tokens[s.id] } : {}),
+            ...(tokens[`${s.id}__clear`] ? { clearToken: true } : {}),
+          })),
+          primary, provider, model,
+          pollSeconds: Number(pollSeconds) || 20,
+          notify, retentionDays: Number(retentionDays) || 14,
+          feishu: {
+            ...feishu,
+            users, groups,
+            ...(secret ? { secret } : {}),
+            ...(feishu.clearSecret ? { clearSecret: true } : {}),
+          },
+        };
+      };
 
       const save = async () => {
         setBusy(true); setError(''); setNotice('');
         try {
           const payload = buildPayload();
-          payload.feishu.users = String(payload.feishu.users).split('\n').map((x) => x.trim()).filter(Boolean);
-          payload.feishu.groups = String(payload.feishu.groups).split('\n').map((x) => x.trim()).filter(Boolean);
-          await rpc('save', { settings: payload });
-          setNotice(t('saved'));
+          const result = await rpc('save', { settings: payload });
           setTokens({}); setSecret('');
+          setFeishu((f) => ({
+            ...f,
+            hasSecret: f.clearSecret ? false : (f.hasSecret || Boolean(secret.trim())),
+            clearSecret: false,
+          }));
+          const status = result?.feishu;
+          if (payload.feishu.enabled && status) {
+            if (status.connected) setNotice(`${t('feishuOn')}${status.botName ? `：${status.botName}` : ''}`);
+            else setNotice(`${status.message || t('feishuOff')}`);
+          } else setNotice(t('saved'));
           onSaved?.();
         } catch (err) { setError(err.message); } finally { setBusy(false); }
+      };
+
+      const testFeishu = async () => {
+        setTesting(true); setError(''); setNotice('');
+        try {
+          if (!String(feishu.appId ?? '').trim()) throw new Error(t('appIdRequired'));
+          const out = await rpc('testFeishu', {
+            appId: String(feishu.appId).trim(),
+            domain: feishu.domain === 'lark' ? 'lark' : 'feishu',
+            ...(secret.trim() ? { secret: secret.trim() } : {}),
+          });
+          setNotice(`${t('feishuTestOk')} ${out.name} (${out.openId})`);
+        } catch (err) { setError(err.message); } finally { setTesting(false); }
       };
 
       const probe = async (id) => {
         setError(''); setNotice('');
         try {
           const out = await rpc('probe', { serverId: id });
-          setNotice(`${id}: ${out.name} ${out.version} · ${out.tools.length} tools · ${out.latencyMs}ms`);
+          setNotice(`${id}: ${out.name} ${out.version} · ${out.tools.length} ✓ · ${out.latencyMs}ms`);
         } catch (err) { setError(`${id}: ${err.message}`); }
       };
 
@@ -479,114 +519,169 @@ window.__ModuleLoader__.load({
         try {
           const out = await rpc('projects', { serverId: crewServer });
           setProjects(out.projects ?? []);
-          setNotice(`${out.projects?.length ?? 0} projects`);
+          setNotice(`${out.projects?.length ?? 0}`);
         } catch (err) { setError(err.message); }
       };
 
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 760 } },
+      const grantAccess = async (req) => {
+        try {
+          await rpc('grantAccess', { kind: req.kind, id: req.id });
+          if (req.kind === 'dm') {
+            setFeishu((f) => {
+              const lines = String(f.usersText ?? toLines(f.users)).split('\n').map((x) => x.trim()).filter(Boolean);
+              if (!lines.includes(req.id)) lines.push(req.id);
+              return { ...f, users: lines, usersText: lines.join('\n') };
+            });
+          } else {
+            setFeishu((f) => {
+              const lines = String(f.groupsText ?? toLines(f.groups)).split('\n').map((x) => x.trim()).filter(Boolean);
+              if (!lines.includes(req.id)) lines.push(req.id);
+              return { ...f, groups: lines, groupsText: lines.join('\n') };
+            });
+          }
+          setNotice(t('saved'));
+          onSaved?.();
+        } catch (err) { setError(err.message); }
+      };
+
+      const dismissAccess = async (req) => {
+        try { await rpc('dismissAccess', { kind: req.kind, id: req.id }); onSaved?.(); }
+        catch (err) { setError(err.message); }
+      };
+
+      const feishuStatus = info?.feishu ?? {};
+      const statusTone = feishuStatus.connected
+        ? 'var(--dsw-alias-state-success-primary)'
+        : (feishu.enabled ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-state-idle-primary)');
+      const statusText = feishuStatus.connected
+        ? `${t('feishuOn')}${feishuStatus.botName ? ` · ${feishuStatus.botName}` : ''}`
+        : (feishuStatus.message || t('feishuOff'));
+
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 820 } },
         h('div', { className: 'cf-section' }, t('settingsServers')),
-        servers.map((s) => h('div', { key: s.id, className: 'cf-panel' },
-          h('div', { className: 'cf-grid' },
-            h('span', { className: 'cf-muted' }, t('name')),
-            h('input', { className: 'cf-input', value: s.label ?? '', onChange: (e) => patchServer(s.id, { label: e.target.value }) }),
-            h('span', { className: 'cf-muted' }, t('url')),
-            h('input', { className: 'cf-input', value: s.url, onChange: (e) => patchServer(s.id, { url: e.target.value }) }),
-            h('span', { className: 'cf-muted' }, t('kind')),
-            h('select', { className: 'cf-select', value: s.kind, onChange: (e) => patchServer(s.id, { kind: e.target.value }) },
-              h('option', { value: 'crew' }, t('crew')), h('option', { value: 'tool' }, t('tool'))),
-            h('span', { className: 'cf-muted' }, t('allow')),
-            h('input', { className: 'cf-input', value: (s.allow ?? []).join(', '), onChange: (e) => patchServer(s.id, { allow: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }) }),
-            h('span', { className: 'cf-muted' }, t('description')),
-            h('input', { className: 'cf-input', value: s.description ?? '', onChange: (e) => patchServer(s.id, { description: e.target.value }) }),
-            h('span', { className: 'cf-muted' }, t('token')),
-            h('div', { className: 'cf-row' },
-              h('input', {
-                className: 'cf-input', type: 'password', placeholder: s.hasToken ? t('tokenSet') : '',
-                value: tokens[s.id] ?? '', onChange: (e) => setTokens((prev) => ({ ...prev, [s.id]: e.target.value })),
-              }),
-              s.hasToken ? h('label', { className: 'cf-row', style: { gap: 4 } },
+        servers.map((s) => {
+          const advanced = h('details', null,
+            h('summary', null, t('advanced')),
+            h('div', { className: 'cf-grid', style: { marginTop: 6 } },
+              h('span', { className: 'cf-muted' }, t('name')),
+              h('input', { className: 'cf-input', value: s.label ?? '', onChange: (e) => patchServer(s.id, { label: e.target.value }) }),
+              h('span', { className: 'cf-muted' }, t('kind')),
+              h('select', { className: 'cf-select', value: s.kind, onChange: (e) => patchServer(s.id, { kind: e.target.value }) },
+                h('option', { value: 'crew' }, t('crew')), h('option', { value: 'tool' }, t('tool'))),
+              h('span', { className: 'cf-muted' }, t('allow')),
+              h('input', { className: 'cf-input', value: (s.allow ?? []).join(', '), onChange: (e) => patchServer(s.id, { allow: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }) }),
+              h('span', { className: 'cf-muted' }, t('description')),
+              h('input', { className: 'cf-input', value: s.description ?? '', onChange: (e) => patchServer(s.id, { description: e.target.value }) })));
+          return h('div', { key: s.id, className: 'cf-panel', 'data-testid': `server-${s.id}` },
+            h('div', { className: 'cf-grid' },
+              h('span', { className: 'cf-muted' }, t('url')),
+              h('input', { className: 'cf-input', value: s.url, onChange: (e) => patchServer(s.id, { url: e.target.value }) }),
+              h('span', { className: 'cf-muted' }, t('token')),
+              h('div', { className: 'cf-row' },
                 h('input', {
-                  type: 'checkbox', checked: tokens[`${s.id}__clear`] === true,
-                  onChange: (e) => setTokens((prev) => ({ ...prev, [`${s.id}__clear`]: e.target.checked })),
-                }), t('clearToken')) : null),
-            h('span', { className: 'cf-muted' }, t('enabled')),
-            h('input', { type: 'checkbox', checked: s.enabled !== false, onChange: (e) => patchServer(s.id, { enabled: e.target.checked }) })),
+                  className: 'cf-input', style: { flex: 1, minWidth: 180 }, type: 'password', placeholder: s.hasToken ? t('tokenSet') : '',
+                  value: tokens[s.id] ?? '', onChange: (e) => setTokens((prev) => ({ ...prev, [s.id]: e.target.value })),
+                }),
+                s.hasToken ? h('label', { className: 'cf-row', style: { gap: 4 } },
+                  h('input', {
+                    type: 'checkbox', checked: tokens[`${s.id}__clear`] === true,
+                    onChange: (e) => setTokens((prev) => ({ ...prev, [`${s.id}__clear`]: e.target.checked })),
+                  }), t('clearToken')) : null)),
+            h('div', { className: 'cf-row' },
+              h('label', { className: 'cf-row', style: { gap: 4 } },
+                h('input', { type: 'checkbox', checked: s.enabled !== false, onChange: (e) => patchServer(s.id, { enabled: e.target.checked }) }),
+                t('serverEnabled')),
+              s.kind === 'crew' ? h('label', { className: 'cf-row', style: { gap: 4 } },
+                h('input', { type: 'radio', name: 'cf-primary', checked: primary === s.id, onChange: () => setPrimary(s.id) }),
+                t('primary')) : null,
+              h('span', { style: { flex: 1 } }),
+              h('button', { className: 'cf-btn', onClick: () => void probe(s.id) }, t('test')),
+              h('button', { className: 'cf-btn', 'data-danger': true, onClick: () => { setServers((prev) => prev.filter((x) => x.id !== s.id)); if (primary === s.id) setPrimary(''); } }, t('removeServer'))),
+            advanced);
+        }),
+        h('div', { className: 'cf-row' },
+          h('button', {
+            className: 'cf-btn', onClick: () => setServers((prev) => [...prev, {
+              id: `server-${Math.random().toString(36).slice(2, 6)}`, label: '', url: '', enabled: true,
+              kind: prev.some((s) => s.kind === 'crew') ? 'tool' : 'crew', description: '', allow: [],
+            }]),
+          }, t('addServer'))),
+
+        h('div', { className: 'cf-section' }, t('settingsFeishu')),
+        h('div', { className: 'cf-panel' },
           h('div', { className: 'cf-row' },
-            h('label', { className: 'cf-row', style: { gap: 4 } },
-              h('input', { type: 'radio', name: 'cf-primary', checked: primary === s.id && s.kind === 'crew', onChange: () => setPrimary(s.kind === 'crew' ? s.id : primary) }),
-              t('primary')),
-            h('button', { className: 'cf-btn', onClick: () => void probe(s.id) }, t('test')),
-            h('button', { className: 'cf-btn', 'data-danger': true, onClick: () => setServers((prev) => prev.filter((x) => x.id !== s.id)) }, t('removeServer'))))),
-        h('button', {
-          className: 'cf-btn', onClick: () => setServers((prev) => [...prev, {
-            id: `server-${Math.random().toString(36).slice(2, 6)}`, label: '', url: '', enabled: true,
-            kind: 'crew', description: '', allow: [],
-          }]),
-        }, t('addServer')),
-
-        h('div', { className: 'cf-section' }, t('settingsGeneral')),
-        h('div', { className: 'cf-grid' },
-          h('span', { className: 'cf-muted' }, t('provider')),
-          h('input', { className: 'cf-input', value: provider, onChange: (e) => setProvider(e.target.value) }),
-          h('span', { className: 'cf-muted' }, t('model')),
-          h('input', { className: 'cf-input', value: model, onChange: (e) => setModel(e.target.value) }),
-          h('span', { className: 'cf-muted' }, t('pollSeconds')),
-          h('input', { className: 'cf-input', type: 'number', min: 5, max: 300, value: pollSeconds, onChange: (e) => setPollSeconds(e.target.value) }),
-          h('span', { className: 'cf-muted' }, t('notify')),
-          h('select', { className: 'cf-select', value: notify, onChange: (e) => setNotify(e.target.value) },
-            h('option', { value: 'changes' }, t('notifyChanges')),
-            h('option', { value: 'final' }, t('notifyFinal')),
-            h('option', { value: 'silent' }, t('notifySilent'))),
-          h('span', { className: 'cf-muted' }, t('retentionDays')),
-          h('input', { className: 'cf-input', type: 'number', min: 1, max: 365, value: retentionDays, onChange: (e) => setRetentionDays(e.target.value) })),
-
-        h('div', { className: 'cf-section' }, `${t('settingsFeishu')} · ${info?.feishu?.connected ? t('feishuOn') : t('feishuOff')}`),
-        h('div', { className: 'cf-grid' },
-          h('span', { className: 'cf-muted' }, t('enabled')),
-          h('input', { type: 'checkbox', checked: feishu.enabled === true, onChange: (e) => setFeishu((f) => ({ ...f, enabled: e.target.checked })) }),
-          h('span', { className: 'cf-muted' }, t('mode')),
-          h('select', { className: 'cf-select', value: feishu.mode ?? 'bridge', onChange: (e) => setFeishu((f) => ({ ...f, mode: e.target.value })) },
-            h('option', { value: 'bridge' }, t('bridge')), h('option', { value: 'direct' }, t('direct'))),
-          feishu.mode !== 'direct' ? h(React.Fragment, null,
-            h('span', { className: 'cf-muted' }, t('bot')),
-            h('select', {
-              className: 'cf-select', value: feishu.botId ?? '',
-              onChange: (e) => {
-                const bot = (info?.bots ?? []).find((b) => b.id === e.target.value);
-                setFeishu((f) => ({ ...f, botId: e.target.value, fingerprint: bot?.fingerprint ?? f.fingerprint }));
-              },
-            },
-            h('option', { value: '' }, '—'),
-            (info?.bots ?? []).map((b) => h('option', { key: b.id, value: b.id }, `${b.name}${b.connected ? ' ●' : ''}`)))) : null,
-          feishu.mode === 'direct' ? h(React.Fragment, null,
+            h('span', { className: 'cf-status', style: { '--cf-tone': statusTone } }, statusText),
+            h('span', { style: { flex: 1 } }),
+            h('button', { className: 'cf-btn', disabled: testing || busy, onClick: () => void testFeishu() }, testing ? t('feishuTesting') : t('feishuTest'))),
+          h('details', null,
+            h('summary', null, t('feishuGuide')),
+            h('ol', { className: 'cf-steps', style: { marginTop: 6 } },
+              h('li', null, t('feishuStep1')),
+              h('li', null, t('feishuStep2')),
+              h('li', null, t('feishuStep3')))),
+          h('label', { className: 'cf-row', style: { gap: 6 } },
+            h('input', { type: 'checkbox', checked: feishu.enabled === true, onChange: (e) => toggleFeishu({ enabled: e.target.checked }) }),
+            t('enabled')),
+          h('div', { className: 'cf-grid' },
             h('span', { className: 'cf-muted' }, t('appId')),
-            h('input', { className: 'cf-input', value: feishu.appId ?? '', onChange: (e) => setFeishu((f) => ({ ...f, appId: e.target.value })) }),
-            h('span', { className: 'cf-muted' }, t('domain')),
-            h('select', { className: 'cf-select', value: feishu.domain ?? 'feishu', onChange: (e) => setFeishu((f) => ({ ...f, domain: e.target.value })) },
-              h('option', { value: 'feishu' }, t('feishuDomain')), h('option', { value: 'lark' }, t('larkDomain'))),
+            h('input', { className: 'cf-input', value: feishu.appId ?? '', placeholder: 'cli_xxxxx', onChange: (e) => toggleFeishu({ appId: e.target.value }) }),
             h('span', { className: 'cf-muted' }, t('secret')),
             h('div', { className: 'cf-row' },
-              h('input', { className: 'cf-input', type: 'password', placeholder: feishu.hasSecret ? t('secretSet') : '', value: secret, onChange: (e) => setSecret(e.target.value) }),
+              h('input', {
+                className: 'cf-input', style: { flex: 1, minWidth: 180 }, type: 'password', placeholder: feishu.hasSecret ? t('secretSet') : '',
+                value: secret, onChange: (e) => setSecret(e.target.value),
+              }),
               feishu.hasSecret ? h('label', { className: 'cf-row', style: { gap: 4 } },
-                h('input', { type: 'checkbox', checked: feishu.clearSecret === true, onChange: (e) => setFeishu((f) => ({ ...f, clearSecret: e.target.checked })) }), t('clearSecret')) : null)) : null,
-          h('span', { className: 'cf-muted' }, t('users')),
-          h('textarea', { className: 'cf-textarea', value: feishu.usersText ?? toLines(feishu.users), onChange: (e) => setFeishu((f) => ({ ...f, usersText: e.target.value })) }),
-          h('span', { className: 'cf-muted' }, t('groups')),
-          h('textarea', { className: 'cf-textarea', value: feishu.groupsText ?? toLines(feishu.groups), onChange: (e) => setFeishu((f) => ({ ...f, groupsText: e.target.value })) }),
-          h('span', { className: 'cf-muted' }, t('requireMention')),
-          h('input', { type: 'checkbox', checked: feishu.requireMention !== false, onChange: (e) => setFeishu((f) => ({ ...f, requireMention: e.target.checked })) }),
-          h('span', { className: 'cf-muted' }, t('projectId')),
-          h('div', { className: 'cf-row' },
-            h('input', { className: 'cf-input', value: feishu.projectId ?? '', onChange: (e) => setFeishu((f) => ({ ...f, projectId: e.target.value })) }),
-            projects.length ? h('select', {
-              className: 'cf-select', value: '', onChange: (e) => { if (e.target.value) setFeishu((f) => ({ ...f, projectId: e.target.value })); },
-            }, h('option', { value: '' }, '—'), projects.map((p) => h('option', { key: p.id, value: p.id }, p.name))) : null,
-            h('button', { className: 'cf-btn', onClick: () => void loadProjects() }, t('fetchProjects')))),
+                h('input', { type: 'checkbox', checked: feishu.clearSecret === true, onChange: (e) => toggleFeishu({ clearSecret: e.target.checked }) }),
+                t('clearSecret')) : null),
+            h('span', { className: 'cf-muted' }, t('domain')),
+            h('select', { className: 'cf-select', value: feishu.domain ?? 'feishu', onChange: (e) => toggleFeishu({ domain: e.target.value }) },
+              h('option', { value: 'feishu' }, t('feishuDomain')), h('option', { value: 'lark' }, t('larkDomain')))),
+          h('div', { className: 'cf-hint' }, t('secretHint')),
+          h('div', { className: 'cf-grid', style: { marginTop: 4 } },
+            h('span', { className: 'cf-muted' }, t('users')),
+            h('textarea', { className: 'cf-textarea', placeholder: 'ou_xxxxxxxx', value: feishu.usersText ?? toLines(feishu.users), onChange: (e) => toggleFeishu({ usersText: e.target.value }) }),
+            h('span', { className: 'cf-muted' }, t('groups')),
+            h('textarea', { className: 'cf-textarea', placeholder: 'oc_xxxxxxxx', value: feishu.groupsText ?? toLines(feishu.groups), onChange: (e) => toggleFeishu({ groupsText: e.target.value }) }),
+            h('span', { className: 'cf-muted' }, t('requireMention')),
+            h('input', { type: 'checkbox', checked: feishu.requireMention !== false, onChange: (e) => toggleFeishu({ requireMention: e.target.checked }) }),
+            h('span', { className: 'cf-muted' }, t('projectId')),
+            h('div', { className: 'cf-row' },
+              h('input', { className: 'cf-input', style: { flex: 1, minWidth: 160 }, value: feishu.projectId ?? '', onChange: (e) => toggleFeishu({ projectId: e.target.value }) }),
+              projects.length ? h('select', {
+                className: 'cf-select', value: '', onChange: (e) => { if (e.target.value) toggleFeishu({ projectId: e.target.value }); },
+              }, h('option', { value: '' }, '—'), projects.map((p) => h('option', { key: p.id, value: p.id }, p.name))) : null,
+              h('button', { className: 'cf-btn', onClick: () => void loadProjects() }, t('fetchProjects')))),
+          (info?.accessRequests ?? []).length ? h('div', { className: 'cf-note' },
+            h('strong', null, t('accessRequests')),
+            h('div', { className: 'cf-hint', style: { margin: '4px 0 6px' } }, t('accessHint')),
+            (info.accessRequests ?? []).map((req) => h('div', { key: `${req.kind}:${req.id}`, className: 'cf-row', style: { marginBottom: 4 } },
+              h('span', { className: 'cf-badge' }, req.kind === 'group' ? t('accessGroup') : t('accessDm')),
+              h('code', { className: 'cf-code' }, req.id),
+              h('button', { className: 'cf-btn', 'data-primary': true, onClick: () => void grantAccess(req) }, t('allow')),
+              h('button', { className: 'cf-btn', onClick: () => void dismissAccess(req) }, t('ignore'))))) : null),
+
+        h('details', { className: 'cf-panel' },
+          h('summary', null, t('settingsGeneral')),
+          h('div', { className: 'cf-grid', style: { marginTop: 6 } },
+            h('span', { className: 'cf-muted' }, t('provider')),
+            h('input', { className: 'cf-input', value: provider, onChange: (e) => setProvider(e.target.value) }),
+            h('span', { className: 'cf-muted' }, t('model')),
+            h('input', { className: 'cf-input', value: model, onChange: (e) => setModel(e.target.value) }),
+            h('span', { className: 'cf-muted' }, t('pollSeconds')),
+            h('input', { className: 'cf-input', type: 'number', min: 5, max: 300, value: pollSeconds, onChange: (e) => setPollSeconds(e.target.value) }),
+            h('span', { className: 'cf-muted' }, t('notify')),
+            h('select', { className: 'cf-select', value: notify, onChange: (e) => setNotify(e.target.value) },
+              h('option', { value: 'changes' }, t('notifyChanges')),
+              h('option', { value: 'final' }, t('notifyFinal')),
+              h('option', { value: 'silent' }, t('notifySilent'))),
+            h('span', { className: 'cf-muted' }, t('retentionDays')),
+            h('input', { className: 'cf-input', type: 'number', min: 1, max: 365, value: retentionDays, onChange: (e) => setRetentionDays(e.target.value) }))),
 
         error ? h('div', { className: 'cf-error' }, error) : null,
         notice ? h('div', { className: 'cf-ok' }, notice) : null,
-        h('div', { className: 'cf-row' },
-          h('button', { className: 'cf-btn', 'data-primary': true, disabled: busy, onClick: () => void save() }, busy ? t('saving') : t('save'))));
+        h('div', { className: 'cf-savebar' },
+          h('button', { className: 'cf-btn', 'data-primary': true, disabled: busy, onClick: () => void save() }, busy ? t('saving') : (feishu.enabled ? t('saveConnect') : t('save')))));
     }
 
     function toLines(list) { return Array.isArray(list) ? list.join('\n') : ''; }
@@ -664,7 +759,7 @@ window.__ModuleLoader__.load({
           h(Style, null),
           h('div', { className: 'cf-header' },
             h('span', { className: 'cf-title' }, t('title')),
-            h('span', { className: 'cf-dot', style: { background: connected ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-idle-primary)' }, title: connected ? t('feishuOn') : t('feishuOff') }),
+            h('span', { className: 'cf-dot', style: { background: connected ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-idle-primary)' }, title: connected ? t('feishuOn') : (info?.feishu?.message || t('feishuOff')) }),
             h('button', { className: 'cf-tabbtn', 'data-active': tab === 'tasks', onClick: () => setTab('tasks') }, t('tabTasks')),
             h('button', { className: 'cf-tabbtn', 'data-active': tab === 'settings', onClick: () => setTab('settings') }, t('tabSettings')),
             h('span', { style: { flex: 1 } }),

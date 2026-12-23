@@ -1,6 +1,6 @@
 {
   "name": "dsh-crewmate-feishu",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Crewmate (WorkBuddy) task dispatch via MCP with a task workbench page and a Feishu bot that routes chat into tasks",
   "private": true,
   "type": "module",
@@ -32,7 +32,9 @@
     "test": "node --test test/*.test.js"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,

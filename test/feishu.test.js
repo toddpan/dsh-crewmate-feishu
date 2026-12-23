@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Feishu, listBots, authorized, stripBotMention } from '../lib/feishu.js';
+import { Feishu, authorized, stripBotMention, verifyApp } from '../lib/feishu.js';
 
-const BASE_SETTINGS = {
+const SETTINGS = {
   enabled: true,
-  mode: 'bridge',
-  botId: 'bot1',
-  fingerprint: 'f'.repeat(64),
+  appId: 'cli_test',
+  domain: 'feishu',
   users: ['ou_alice'],
   groups: ['oc_team'],
   requireMention: true,
@@ -16,8 +15,7 @@ function event(patch = {}) {
   return {
     version: 1,
     channel: 'feishu',
-    botId: 'bot1',
-    fingerprint: 'f'.repeat(64),
+    botId: 'cli_test',
     eventId: 'ev1',
     messageId: 'om_1',
     actor: { kind: 'user', id: 'ou_alice' },
@@ -31,30 +29,70 @@ function event(patch = {}) {
   };
 }
 
-test('authorized() fails closed', () => {
-  assert.equal(authorized(BASE_SETTINGS, event()), true);
-  assert.equal(authorized(BASE_SETTINGS, event({ actor: { kind: 'user', id: 'ou_mallory' } })), false, 'unknown user denied');
-  assert.equal(authorized({ ...BASE_SETTINGS, users: [] }, event()), false, 'empty whitelist denies dm');
-  assert.equal(authorized(BASE_SETTINGS, event({ conversation: { kind: 'group', id: 'oc_team' } })), false, 'group without mention denied');
+function makeSdk(overrides = {}) {
+  const captured = { ws: null, handlers: undefined, client: null, replyCalls: [], getCalls: [] };
+  const sdk = {
+    Domain: { Feishu: 'feishu', Lark: 'lark' },
+    LoggerLevel: { info: 1 },
+    Client: class {
+      constructor(cfg) {
+        captured.client = cfg;
+        this.im = { v1: { message: {
+          get: async (args) => {
+            captured.getCalls.push(args);
+            if (overrides.get) return overrides.get(args);
+            return { code: 0, data: { items: [{ message_id: args.path.message_id, chat_id: 'oc_dm', sender: { id: 'ou_alice' } }] } };
+          },
+          reply: async (args) => {
+            captured.replyCalls.push(args);
+            if (overrides.reply) return overrides.reply(args);
+            return { code: 0, data: { message_id: 'om_reply' } };
+          },
+        } } };
+      }
+    },
+    EventDispatcher: class {
+      register(handlers) { captured.handlers = handlers; return this; }
+    },
+    WSClient: class {
+      constructor(opts) {
+        captured.ws = opts;
+        captured.disconnected = false;
+      }
+      async start() { captured.started = true; captured.ws.onReady?.(); }
+      disconnect() { captured.disconnected = true; }
+    },
+  };
+  return { sdk, captured };
+}
+
+function makeFetch(overrides = {}) {
+  return async (url) => {
+    if (String(url).includes('app_access_token')) {
+      if (overrides.token) return { json: async () => overrides.token };
+      return { json: async () => ({ code: 0, app_access_token: 'tok' }) };
+    }
+    if (String(url).includes('bot/v3/info')) {
+      if (overrides.bot) return { json: async () => overrides.bot };
+      return { json: async () => ({ code: 0, bot: { open_id: 'ou_bot', app_name: 'Test bot' } }) };
+    }
+    throw new Error('unexpected url ' + url);
+  };
+}
+
+test('authorized() fails closed on empty lists and unknown users/groups', () => {
+  assert.equal(authorized(SETTINGS, event()), true);
+  assert.equal(authorized(SETTINGS, event({ actor: { kind: 'user', id: 'ou_mallory' } })), false);
+  assert.equal(authorized({ ...SETTINGS, users: [] }, event()), false);
+  assert.equal(authorized(SETTINGS, event({ conversation: { kind: 'group', id: 'oc_team' } })), false);
   assert.equal(
-    authorized(BASE_SETTINGS, event({ conversation: { kind: 'group', id: 'oc_team' }, mentionedAccount: true })),
-    true,
-  );
+    authorized(SETTINGS, event({ conversation: { kind: 'group', id: 'oc_team' }, mentionedAccount: true })), true);
   assert.equal(
-    authorized({ ...BASE_SETTINGS, requireMention: false }, event({ conversation: { kind: 'group', id: 'oc_team' } })),
-    true,
-  );
+    authorized({ ...SETTINGS, requireMention: false }, event({ conversation: { kind: 'group', id: 'oc_team' } })), true);
   assert.equal(
-    authorized(BASE_SETTINGS, event({ conversation: { kind: 'group', id: 'oc_other' }, mentionedAccount: true })),
-    false,
-    'unknown group denied',
-  );
-  assert.equal(
-    authorized({ ...BASE_SETTINGS, fingerprint: '0'.repeat(64) }, event()),
-    false,
-    'fingerprint mismatch denied',
-  );
-  assert.equal(authorized(BASE_SETTINGS, { ...event(), channel: 'slack' }), false);
+    authorized(SETTINGS, event({ conversation: { kind: 'group', id: 'oc_other' }, mentionedAccount: true })), false);
+  assert.equal(authorized(SETTINGS, { ...event(), channel: 'slack' }), false);
+  assert.equal(authorized(SETTINGS, null), false);
 });
 
 test('stripBotMention removes the bot placeholder only', () => {
@@ -67,82 +105,37 @@ test('stripBotMention removes the bot placeholder only', () => {
   assert.equal(stripBotMention(e), '帮我跑测试 @_user_2');
 });
 
-test('listBots maps bridge accounts defensively', async () => {
-  const bridge = {
-    async listBots() { return [{ id: 'b1', name: 'n1' }, { id: 'b2' }]; },
-    async describeBot(id) {
-      if (id === 'b1') return { connected: true, account: { fingerprint: 'a'.repeat(64), name: 'Feishu bot' }, capabilities: ['exclusive-text-consumer', 'reply-text-checked'] };
-      throw new Error('down');
-    },
-  };
-  const bots = await listBots(bridge);
-  assert.equal(bots.length, 2);
-  assert.equal(bots[0].fingerprint, 'a'.repeat(64));
-  assert.equal(bots[0].connected, true);
-  assert.deepEqual(bots[0].capabilities, ['exclusive-text-consumer', 'reply-text-checked']);
-  assert.equal(bots[1].connected, false);
-  assert.deepEqual(await listBots(undefined), []);
+test('verifyApp returns bot identity and rejects bad credentials', async () => {
+  const bot = await verifyApp({ appId: 'cli_x', appSecret: 'secret', domain: 'feishu', fetchImpl: makeFetch() });
+  assert.equal(bot.openId, 'ou_bot');
+  assert.equal(bot.name, 'Test bot');
+  await assert.rejects(
+    () => verifyApp({ appId: 'cli_x', appSecret: 'bad', domain: 'feishu', fetchImpl: makeFetch({ token: { code: 10003 } }) }),
+    /凭证校验失败/);
+  await assert.rejects(
+    () => verifyApp({ appId: 'cli_x', appSecret: 'bad', domain: 'feishu', fetchImpl: async () => { throw new TypeError('fetch failed'); } }),
+    (err) => err.code === 'NETWORK');
 });
 
-test('bridge reply uses replyChecked and truncates long text', async () => {
-  let captured;
-  const bridge = {
-    async replyChecked(botId, route, text, options) {
-      captured = { botId, route, text, options };
-      return { sent: true, messageId: 'om_reply' };
-    },
-  };
-  const feishu = new Feishu({ settings: BASE_SETTINGS, bridge, getSecret: async () => '' });
-  const out = await feishu.reply(event({ reply: { messageId: 'om_1', conversationId: 'oc_dm', actorId: 'ou_alice', threadId: 'omt_9' } }), 'x'.repeat(5000));
-  assert.equal(out.messageId, 'om_reply');
-  assert.equal(captured.botId, 'bot1');
-  assert.equal(captured.route.threadId, 'omt_9');
-  assert.equal(captured.options.expectedFingerprint, BASE_SETTINGS.fingerprint);
-  assert.ok(captured.text.length <= 3800);
-  assert.ok(captured.text.endsWith('…'));
-});
-
-test('bridge start requires exclusive capabilities', async () => {
-  const weakBridge = {
-    async describeBot() { return { connected: true, account: { fingerprint: BASE_SETTINGS.fingerprint }, capabilities: ['reply-text-checked'] }; },
-    async consumeInbound() { throw new Error('should not be called'); },
-  };
-  const feishu = new Feishu({ settings: BASE_SETTINGS, bridge: weakBridge, getSecret: async () => '', onEvent: async () => ({ accepted: true }) });
-  await assert.rejects(() => feishu.start(), /exclusive-text-consumer/);
-});
-
-test('direct mode normalizes SDK events and verifies the app', async () => {
-  const captured = { handlers: undefined, started: false };
-  const sdk = {
-    Domain: { Feishu: 'feishu', Lark: 'lark' },
-    LoggerLevel: { info: 1 },
-    Client: class { constructor(cfg) { captured.client = cfg; } },
-    EventDispatcher: class {
-      register(handlers) { captured.handlers = handlers; return this; }
-    },
-    WSClient: class {
-      async start() { captured.started = true; }
-      disconnect() { /* noop */ }
-    },
-  };
-  const fetchImpl = async (url) => {
-    if (String(url).includes('app_access_token')) {
-      return { json: async () => ({ code: 0, app_access_token: 'tok' }) };
-    }
-    return { json: async () => ({ code: 0, bot: { open_id: 'ou_bot', app_name: 'Test bot' } }) };
-  };
+test('standalone direct mode: starts WS, normalizes messages, ignores bots and non-text', async () => {
+  const { sdk, captured } = makeSdk();
   const received = [];
   const feishu = new Feishu({
-    settings: { ...BASE_SETTINGS, mode: 'direct', appId: 'cli_x', domain: 'feishu' },
-    bridge: undefined,
-    getSecret: async () => 'sec',
+    settings: SETTINGS,
+    getSecret: async () => 'secret',
     onEvent: async (e) => { received.push(e); return { accepted: true }; },
     sdk,
-    fetchImpl,
+    fetchImpl: makeFetch(),
   });
   await feishu.start();
   assert.equal(captured.started, true);
-  assert.equal(received.length, 0, 'nothing delivered before SDK events');
+  assert.equal(captured.client.appId, 'cli_test');
+  const status = feishu.status();
+  assert.equal(status.connected, true);
+  assert.equal(status.botName, 'Test bot');
+  assert.equal(status.botOpenId, 'ou_bot');
+  assert.equal(received.length, 0);
+
   captured.handlers['im.message.receive_v1']({
     event_id: 'evt1',
     sender: { sender_type: 'user', sender_id: { open_id: 'ou_alice' } },
@@ -152,14 +145,14 @@ test('direct mode normalizes SDK events and verifies the app', async () => {
       create_time: String(Date.now()),
     },
   });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(received.length, 1);
   const normalized = received[0];
   assert.equal(normalized.text, '跑一下构建');
   assert.equal(normalized.actor.id, 'ou_alice');
   assert.equal(normalized.conversation.kind, 'dm');
   assert.equal(normalized.reply.messageId, 'om_9');
-  assert.equal(authorized({ ...BASE_SETTINGS, mode: 'direct' }, normalized), true);
+  assert.equal(authorized(SETTINGS, normalized), true);
 
   // bot-sent and non-text events are dropped before onEvent
   captured.handlers['im.message.receive_v1']({
@@ -170,22 +163,74 @@ test('direct mode normalizes SDK events and verifies the app', async () => {
     sender: { sender_type: 'user', sender_id: { open_id: 'ou_alice' } },
     message: { message_id: 'om_11', chat_type: 'p2p', message_type: 'image', content: '{}' },
   });
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(received.length, 1);
+
+  await feishu.stop();
+  assert.equal(captured.disconnected, true);
+  assert.equal(feishu.status().connected, false);
+});
+
+test('direct start reports missing credentials and bad credentials', async () => {
+  const { sdk } = makeSdk();
+  const missing = new Feishu({ settings: SETTINGS, getSecret: async () => '', onEvent: async () => ({ accepted: true }), sdk, fetchImpl: makeFetch() });
+  await assert.rejects(() => missing.start(), /缺少飞书 App Secret/);
+
+  const wrong = new Feishu({ settings: SETTINGS, getSecret: async () => 'wrong', onEvent: async () => ({ accepted: true }), sdk, fetchImpl: makeFetch({ token: { code: 99991663 } }) });
+  await assert.rejects(() => wrong.start(), /凭证校验失败/);
+  assert.equal(wrong.status().connected, false);
+  assert.match(wrong.status().message, /连接失败/);
+});
+
+test('disabled adapter stays offline without throwing', async () => {
+  const { sdk, captured } = makeSdk();
+  const feishu = new Feishu({ settings: { ...SETTINGS, enabled: false }, getSecret: async () => '', onEvent: async () => ({ accepted: true }), sdk, fetchImpl: makeFetch() });
+  await feishu.start();
+  assert.equal(feishu.status().connected, false);
+  assert.equal(feishu.status().message, '未启用');
+  assert.notEqual(captured.started, true);
+});
+
+test('reply verifies route, threads replies, and truncates long text', async () => {
+  const { sdk, captured } = makeSdk();
+  const feishu = new Feishu({ settings: SETTINGS, getSecret: async () => 'secret', onEvent: async () => ({ accepted: true }), sdk, fetchImpl: makeFetch() });
+  await feishu.start();
+  const route = { messageId: 'om_1', conversationId: 'oc_dm', actorId: 'ou_alice', threadId: 'omt_9' };
+  // source mock must reflect threadId
+  captured.getCalls.length = 0;
+  // override get in this client via client replacement isn't easy; set reply target route and adjust mock below
+  // Use a separate adapter with a matching-thread mock:
+  const { sdk: sdk2, captured: c2 } = makeSdk({
+    get: (args) => ({ code: 0, data: { items: [{ message_id: args.path.message_id, chat_id: 'oc_dm', sender: { id: 'ou_alice' }, thread_id: 'omt_9' }] } }),
+  });
+  const adapter = new Feishu({ settings: SETTINGS, getSecret: async () => 'secret', onEvent: async () => ({ accepted: true }), sdk: sdk2, fetchImpl: makeFetch() });
+  await adapter.start();
+  const out = await adapter.reply(event({ reply: route }), 'x'.repeat(5000));
+  assert.equal(out.messageId, 'om_reply');
+  assert.equal(c2.replyCalls.length, 1);
+  assert.equal(c2.replyCalls[0].data.reply_in_thread, true);
+  assert.ok(c2.replyCalls[0].data.content.length < 5000);
+  const parsed = JSON.parse(c2.replyCalls[0].data.content);
+  assert.ok(parsed.text.length <= 3800);
+  assert.ok(parsed.text.endsWith('…'));
+  await adapter.stop();
   await feishu.stop();
 });
 
-test('direct verification rejects bad credentials', async () => {
-  const sdk = {
-    Domain: { Feishu: 'feishu', Lark: 'lark' }, LoggerLevel: { info: 1 },
-    Client: class {}, EventDispatcher: class { register() { return this; } }, WSClient: class { start() {} },
-  };
-  const fetchImpl = async () => ({ json: async () => ({ code: 99991663, msg: 'bad secret' }) });
-  const feishu = new Feishu({
-    settings: { ...BASE_SETTINGS, mode: 'direct', appId: 'cli_x' },
-    getSecret: async () => 'wrong',
-    onEvent: async () => ({ accepted: true }),
-    sdk, fetchImpl,
+test('reply refuses stale routes and ambiguous outcomes without resend', async () => {
+  const { sdk, captured } = makeSdk({
+    get: () => ({ code: 0, data: { items: [{ message_id: 'om_1', chat_id: 'oc_other', sender: { id: 'ou_alice' } }] } }),
   });
-  await assert.rejects(() => feishu.start(), /凭证校验失败/);
+  const feishu = new Feishu({ settings: SETTINGS, getSecret: async () => 'secret', onEvent: async () => ({ accepted: true }), sdk, fetchImpl: makeFetch() });
+  await feishu.start();
+  await assert.rejects(() => feishu.reply(event(), 'hi'), (err) => err.code === 'STALE_ROUTE');
+  assert.equal(captured.replyCalls.length, 0);
+
+  const { sdk: sdk2, captured: c2 } = makeSdk({ reply: async () => { throw new Error('timeout'); } });
+  const adapter = new Feishu({ settings: SETTINGS, getSecret: async () => 'secret', onEvent: async () => ({ accepted: true }), sdk: sdk2, fetchImpl: makeFetch() });
+  await adapter.start();
+  await assert.rejects(() => adapter.reply(event(), 'hi'), (err) => err.code === 'REPLY_UNKNOWN');
+  assert.equal(c2.replyCalls.length, 1, 'must not resend after ambiguous failure');
+  await feishu.stop();
+  await adapter.stop();
 });

@@ -1,7 +1,7 @@
 import Schema from '@deepseek-ai/schemastery';
 import { z } from 'zod';
 import { Registry, McpError } from './lib/mcp.js';
-import { Feishu, listBots, authorized, stripBotMention, FeishuError } from './lib/feishu.js';
+import { Feishu, authorized, stripBotMention, FeishuError, verifyApp } from './lib/feishu.js';
 import { decide } from './lib/intent.js';
 import { openJsonTables, defaultStorageDir } from './lib/store.js';
 import {
@@ -28,9 +28,6 @@ export const Config = Schema.object({
     retentionDays: Schema.number().default(14),
     feishu: Schema.object({
       enabled: Schema.boolean().default(false),
-      mode: Schema.string().default('bridge'),
-      botId: Schema.string().default(''),
-      fingerprint: Schema.string().default(''),
       appId: Schema.string().default(''),
       domain: Schema.string().default('feishu'),
       users: Schema.array(Schema.string()).default([]),
@@ -92,6 +89,11 @@ const schemas = {
     status: z.string().default('ok'),
     detail: z.string().default(''),
   }).passthrough(),
+  accessRequests: z.object({
+    kind: z.string().default('dm'),
+    id: z.string(),
+    at: z.number().default(0),
+  }).passthrough(),
 };
 
 const AUDIT_LIMIT = 300;
@@ -144,9 +146,6 @@ function normalizeSettings(raw) {
       const f = s.feishu && typeof s.feishu === 'object' ? s.feishu : {};
       return {
         enabled: f.enabled === true,
-        mode: f.mode === 'direct' ? 'direct' : 'bridge',
-        botId: String(f.botId ?? ''),
-        fingerprint: String(f.fingerprint ?? ''),
         appId: String(f.appId ?? '').trim(),
         domain: f.domain === 'lark' ? 'lark' : 'feishu',
         users: Array.isArray(f.users) ? f.users.map(String).filter(Boolean) : [],
@@ -162,18 +161,18 @@ export async function apply(ctx, config) {
   const credentials = ctx.get('credentials');
   const editor = ctx.get('configEditor');
   const entry = ctx.fiber?.entry;
-  const dshIm = ctx.get('dshIm');
 
-  // ---- settings: config row first, grant-record fallback ----
-  let persisted = config?.settings;
+  // ---- settings: prefer the durable credential record (runtime updates do not restart the plugin) ----
+  let persisted = undefined;
   let settingsSource = 'config';
-  if (!persisted && credentials) {
+  if (credentials) {
     try {
       const rec = await credentials.readRecord(SETTINGS_RECORD_KEY);
       persisted = rec?.payload?.settings;
       if (persisted) settingsSource = 'record';
-    } catch { /* fall through to defaults */ }
+    } catch { /* fall through to config defaults */ }
   }
+  if (!persisted) persisted = config?.settings;
   let settings = normalizeSettings(persisted);
   const settingsRef = { current: settings };
 
@@ -189,7 +188,7 @@ export async function apply(ctx, config) {
   let domain;
   let tables;
   let statePersistence = 'memory';
-  const tableNames = ['conversations', 'messages', 'tasks', 'pending', 'audit'];
+  const tableNames = ['conversations', 'messages', 'tasks', 'pending', 'audit', 'accessRequests'];
   const storageDomain = ctx.get('storageDomain');
   if (storageDomain) {
     try {
@@ -221,10 +220,10 @@ export async function apply(ctx, config) {
   }
   if (!tables) {
     const factory = memoryTable;
-    tables = {
-      conversations: factory(), messages: factory(), tasks: factory(),
-      pending: factory(), audit: factory(),
-    };
+      tables = {
+        conversations: factory(), messages: factory(), tasks: factory(),
+        pending: factory(), audit: factory(), accessRequests: factory(),
+      };
   }
   if (statePersistence === 'memory') {
     await audit({ action: 'storage.fallback', status: 'warn', detail: 'storageDomain 不可用，状态仅在内存中保留' });
@@ -281,16 +280,17 @@ export async function apply(ctx, config) {
   async function startFeishu() {
     if (feishu) await feishu.stop().catch(() => {});
     const f = settingsRef.current.feishu;
-    if (!f.enabled) return;
     feishu = new Feishu({
       settings: f,
-      bridge: dshIm,
       getSecret: async () => {
         try { return (await credentials?.resolve?.('CREWMATE_FEISHU_APP_SECRET'))?.value ?? ''; } catch { return ''; }
       },
       onEvent: onFeishuEvent,
-      signal: undefined,
     });
+    if (!f.enabled) {
+      await feishu.start();
+      return;
+    }
     try {
       await feishu.start();
     } catch (err) {
@@ -301,7 +301,23 @@ export async function apply(ctx, config) {
   async function onFeishuEvent(event, { signal } = {}) {
     try {
       const f = settingsRef.current.feishu;
-      if (!authorized(f, event)) return { accepted: true, ignored: 'unauthorized' };
+      if (!authorized(f, event)) {
+        const kind = event?.conversation?.kind;
+        const id = kind === 'dm' ? event?.actor?.id : event?.conversation?.id;
+        // Record access requests so the administrator can approve them in the settings page
+        // with one click. Only DMs and group messages that mention the bot qualify, which
+        // keeps unrelated group chatter out of the queue. Message content is not stored.
+        if (f.enabled && id && (kind === 'dm' || (kind === 'group' && event?.mentionedAccount))) {
+          await tables.accessRequests.put(`${kind}:${id}`, { kind, id, at: Date.now() });
+        }
+        return { accepted: true, ignored: 'unauthorized' };
+      }
+      const requestKey = event?.conversation?.kind === 'group'
+        ? `group:${event?.conversation?.id}`
+        : `dm:${event?.actor?.id}`;
+      if (tables.accessRequests.get(requestKey)) {
+        await tables.accessRequests.delete(requestKey).catch(() => {});
+      }
       if (tables.messages.get(event.messageId)) return { accepted: true, ignored: 'duplicate' };
       await tables.messages.put(event.messageId, { state: 'processing', action: 'message', at: Date.now() });
       const key = conversationKey(event);
@@ -768,6 +784,38 @@ export async function apply(ctx, config) {
         await tables.pending.put(pendingId, { ...pending, state: 'dismissed' });
         return { ok: true };
       }
+      case 'testFeishu': {
+        const f = settingsRef.current.feishu;
+        const appId = String(payload?.appId ?? f.appId ?? '').trim();
+        const domain = payload?.domain === 'lark' ? 'lark' : 'feishu';
+        let secret = typeof payload?.secret === 'string' && payload.secret.trim() ? payload.secret.trim() : '';
+        if (!secret) {
+          try { secret = (await credentials?.resolve?.('CREWMATE_FEISHU_APP_SECRET'))?.value ?? ''; } catch { secret = ''; }
+        }
+        if (!appId) throw new FeishuError('请填写 App ID', { code: 'BAD_CONFIG', definite: true });
+        if (!secret) throw new FeishuError('请填写 App Secret', { code: 'BAD_CONFIG', definite: true });
+        const bot = await verifyApp({ appId, appSecret: secret, domain });
+        return { ok: true, name: bot.name, openId: bot.openId };
+      }
+      case 'grantAccess': {
+        const kind = payload?.kind === 'group' ? 'group' : payload?.kind === 'dm' ? 'dm' : '';
+        const id = String(payload?.id ?? '').trim();
+        if (!kind || !id) throw new McpError('无效的授权请求', { code: 'bad-request', definite: true });
+        const next = normalizeSettings(settingsRef.current);
+        if (kind === 'dm') next.feishu.users = [...new Set([...next.feishu.users, id])];
+        else next.feishu.groups = [...new Set([...next.feishu.groups, id])];
+        await persistSettings(next);
+        settingsRef.current = next;
+        await tables.accessRequests.delete(`${kind}:${id}`);
+        await audit({ action: 'access.grant', source: 'ui', detail: `${kind}:${id}` });
+        return { ok: true };
+      }
+      case 'dismissAccess': {
+        const kind = payload?.kind === 'group' ? 'group' : payload?.kind === 'dm' ? 'dm' : '';
+        const id = String(payload?.id ?? '').trim();
+        if (kind && id) await tables.accessRequests.delete(`${kind}:${id}`);
+        return { ok: true };
+      }
       default:
         throw new McpError(`未知操作: ${method}`, { code: 'bad-request', definite: true });
     }
@@ -864,10 +912,13 @@ export async function apply(ctx, config) {
         description: s.description, allow: s.allow, hasToken,
       });
     }
-    let feishuSecret = false;
-    try { feishuSecret = (await credentials?.describe?.('CREWMATE_FEISHU_APP_SECRET'))?.configured === true; } catch { /* unconfigured */ }
-    const bots = dshIm ? await listBots(dshIm) : [];
-    const feishuStatus = feishu?.status?.() ?? { connected: false, message: settingsRef.current.feishu.enabled ? '启动中' : '未启用' };
+    let secretConfigured = false;
+    try { secretConfigured = (await credentials?.describe?.('CREWMATE_FEISHU_APP_SECRET'))?.configured === true; } catch { /* unconfigured */ }
+    const feishuStatus = feishu?.status?.() ?? {
+      connected: false,
+      message: settingsRef.current.feishu.enabled ? '启动中' : '未启用',
+      botName: '', botOpenId: undefined,
+    };
     const auditList = [...tables.audit.entries()]
       .map(([k, v]) => ({ id: k, ...v }))
       .sort((a, b) => b.at - a.at).slice(0, 50);
@@ -875,6 +926,9 @@ export async function apply(ctx, config) {
       .map(([id, p]) => ({ id, ...p }))
       .filter((p) => p.state === 'open')
       .sort((a, b) => b.at - a.at);
+    const accessRequests = [...tables.accessRequests.entries()]
+      .map(([, v]) => v)
+      .sort((a, b) => b.at - a.at).slice(0, 20);
     const taskList = [...tables.tasks.entries()].map(([, t]) => t);
     return {
       settings: {
@@ -885,12 +939,12 @@ export async function apply(ctx, config) {
         pollSeconds: settingsRef.current.pollSeconds,
         notify: settingsRef.current.notify,
         retentionDays: settingsRef.current.retentionDays,
-        feishu: { ...settingsRef.current.feishu, hasSecret: feishuSecret },
+        feishu: { ...settingsRef.current.feishu, hasSecret: secretConfigured },
       },
       settingsSource,
       statePersistence,
-      bots,
       feishu: feishuStatus,
+      accessRequests,
       audit: auditList,
       pending: pendingList,
       counts: {
@@ -900,9 +954,26 @@ export async function apply(ctx, config) {
     };
   }
 
+  /** Persist non-secret settings. Prefer the credential record so live updates don't restart the plugin. */
+  async function persistSettings(next) {
+    if (credentials?.modifyRecord) {
+      try {
+        await credentials.modifyRecord(SETTINGS_RECORD_KEY, async () => ({ kind: 'grant', payload: { settings: next } }));
+        settingsSource = 'record';
+        return;
+      } catch { /* fall back to config editor */ }
+    }
+    if (entry !== undefined && editor) {
+      await editor.edit(entry, (current) => ({ ...current, settings: next }));
+      settingsSource = 'config';
+      return;
+    }
+    throw new McpError('当前环境无法持久化设置（缺少凭据存储与配置编辑器）', { code: 'PERSIST', definite: true });
+  }
+
   async function saveSettings(rawSettings) {
     const next = normalizeSettings(rawSettings);
-    // secrets: write/clear credential refs before persisting config
+    // secrets: write/clear credential refs before persisting settings
     for (const s of next.servers) {
       const ref = `CREWMATE_TOKEN_${s.id}`;
       const incoming = rawSettings?.servers?.find((x) => String(x?.id) === s.id);
@@ -917,32 +988,26 @@ export async function apply(ctx, config) {
     }
     const feishuIncoming = rawSettings?.feishu;
     try {
-      if (feishuIncoming?.clearSecret === true) await credentials?.unset?.('CREWMATE_FEISHU_APP_SECRET');
-      else if (typeof feishuIncoming?.secret === 'string' && feishuIncoming.secret.trim()) {
+      if (typeof feishuIncoming?.secret === 'string' && feishuIncoming.secret.trim()) {
         await credentials?.set?.('CREWMATE_FEISHU_APP_SECRET', feishuIncoming.secret.trim());
-      }
+      } else if (feishuIncoming?.clearSecret === true) await credentials?.unset?.('CREWMATE_FEISHU_APP_SECRET');
     } catch (err) {
       throw new McpError(`保存飞书密钥失败：${err?.message ?? err}`, { code: 'CREDENTIALS' });
     }
-    // persist non-secret settings
-    let persistedOk = false;
-    if (entry !== undefined && editor) {
-      try {
-        await editor.edit(entry, (current) => ({ ...current, settings: next }));
-        persistedOk = true;
-        settingsSource = 'config';
-      } catch { persistedOk = false; }
-    }
-    if (!persistedOk) {
-      if (!credentials?.modifyRecord) throw new McpError('当前环境无法持久化设置（缺少配置编辑器与凭据存储）', { code: 'PERSIST' });
-      await credentials.modifyRecord(SETTINGS_RECORD_KEY, async () => ({ kind: 'grant', payload: { settings: next } }));
-      settingsSource = 'record';
-    }
+    await persistSettings(next);
     settingsRef.current = next;
     registry = buildRegistry(next);
     await startFeishu();
     await audit({ action: 'settings.save', source: 'ui', detail: settingsSource });
-    return { ok: true, settingsSource };
+    return {
+      ok: true,
+      settingsSource,
+      feishu: feishu?.status?.() ?? {
+        connected: false,
+        message: next.feishu.enabled ? '启动中' : '未启用',
+        botName: '', botOpenId: undefined,
+      },
+    };
   }
 
   // ---- boot ----

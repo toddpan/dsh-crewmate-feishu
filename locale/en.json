@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Crewmate tasks & Feishu",
-    "description": "Dispatch Crewmate (WorkBuddy) tasks through MCP, manage them in a workbench page, and drive tasks from a Feishu bot. Multiple MCP servers are configurable; a local model decides whether a chat message answers directly or continues the bound task.",
+    "description": "Dispatch Crewmate (WorkBuddy) tasks through MCP and manage them in a workbench page. The Feishu bot connects directly with a dedicated app via the official SDK long connection — install this plugin alone, no other IM plugin needed. Multiple MCP servers are configurable; a local model decides whether a chat message answers directly or continues the bound task.",
     "detail": "docs/DETAIL.md"
   }
 }
