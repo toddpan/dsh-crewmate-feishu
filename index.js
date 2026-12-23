@@ -187,12 +187,23 @@ export async function apply(ctx, config) {
   const settingsRef = { current: settings };
 
   const cleanups = [];
-  const cleanup = () => {
+  let feishu = null;
+  const cleanup = async () => {
     for (const dispose of cleanups.splice(0)) {
-      try { void dispose?.(); } catch { /* best-effort */ }
+      try { await dispose?.(); } catch { /* best-effort */ }
     }
   };
   ctx.effect(() => cleanup);
+  // Stop the Feishu long connection first on plugin unload/reload so stale sockets
+  // cannot keep receiving events after the plugin has been replaced.
+  cleanups.push(async () => {
+    const current = feishu;
+    feishu = null;
+    if (current) {
+      await current.stop().catch(() => {});
+      try { await audit({ action: 'feishu.stop', source: 'host' }); } catch { /* best-effort */ }
+    }
+  });
 
   // ---- durable state: storageDomain (routed backend) → own JSON file → memory ----
   let domain;
@@ -277,7 +288,6 @@ export async function apply(ctx, config) {
   }
 
   // ---- feishu adapter ----
-  let feishu = null;
   const queues = new Map();
   function enqueue(key, task) {
     const prev = queues.get(key) ?? Promise.resolve();
@@ -1061,6 +1071,10 @@ export async function apply(ctx, config) {
       }
     }
     const feishuIncoming = rawSettings?.feishu;
+    const secretChanged = Boolean(
+      (typeof feishuIncoming?.secret === 'string' && feishuIncoming.secret.trim())
+      || feishuIncoming?.clearSecret === true,
+    );
     try {
       if (typeof feishuIncoming?.secret === 'string' && feishuIncoming.secret.trim()) {
         await credentials?.set?.('CREWMATE_FEISHU_APP_SECRET', feishuIncoming.secret.trim());
@@ -1068,10 +1082,18 @@ export async function apply(ctx, config) {
     } catch (err) {
       throw new McpError(`保存飞书密钥失败：${err?.message ?? err}`, { code: 'CREDENTIALS' });
     }
+    const previousFeishu = settingsRef.current.feishu;
     await persistSettings(next);
     settingsRef.current = next;
     registry = buildRegistry(next);
-    await startFeishu();
+    // Whitelist/project changes take effect immediately without reconnecting the bot.
+    const needsReconnect = !feishu
+      || previousFeishu.enabled !== next.feishu.enabled
+      || previousFeishu.appId !== next.feishu.appId
+      || previousFeishu.domain !== next.feishu.domain
+      || secretChanged
+      || (next.feishu.enabled && !feishu.status().connected);
+    if (needsReconnect) await startFeishu();
     await audit({ action: 'settings.save', source: 'ui', detail: settingsSource });
     return {
       ok: true,
