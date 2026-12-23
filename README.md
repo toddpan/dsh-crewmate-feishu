@@ -18,7 +18,7 @@ Crewmate 任务与飞书机器人的 DeepSeek Harness 插件：通过 MCP 派发
 - **任务工作台**：DSH 侧栏「Crewmate 任务」进入。任务列表支持搜索、状态筛选、分页、按连接切换；详情含摘要、最新回复、消息记录、计划子任务、任务提问卡（`ask_user_question`）作答，以及发送追问、打断（可带新指令）、取消、删除。
 - **飞书接入（独立运行，只装本插件即可）**：使用你的飞书企业自建应用（App ID + App Secret）通过官方 SDK 长连接直接收发消息，**不依赖 dsh-im 或其他插件**。**不要与其它机器人共用同一个飞书应用**，否则会挤掉对方的连接。仅处理文本；用户/群白名单为空时一律拒绝（fail-closed）；群聊可要求 @机器人。
 - **一键授权请求**：未知用户私聊机器人或群里 @机器人 时，设置页会显示「待授权请求」，点「允许」即加入白名单，不需要手动查找 open_id / chat_id（也支持手动填写白名单）。
-- **设置页内置自检**：点「测试凭证」即可校验 App ID / Secret 并显示机器人名称；保存后展示真实长连接状态与失败原因；飞书接入步骤内置折叠指引；高级项收纳在折叠区域。
+- **设置页内置自检**：点「测试凭证」即可校验 App ID / Secret 并显示机器人名称；保存后展示真实长连接状态与失败原因；飞书接入步骤内置折叠指引；高级项收纳在折叠区域。LLM Provider / 模型使用下拉选择，默认跟随 DSH 默认模型，不用手填。
 - **会话与任务绑定**：会话键 = 机器人 + 会话 + 话题 + 发送者。已绑定的任务（无论运行中还是已结束）会接收后续消息作为追问（`send`）；只有显式 `/new` 解绑后，下一条执行描述才创建新任务 —— 不会每句话都新建任务。
 - **意图路由**：普通消息由 DSH 默认模型（或插件设置里的 provider/model）判断：直接回答 / 查询状态 / 派发执行。模型不能改写派发内容、指定目标 taskId、或直接调用取消/删除等写操作。
 - **可靠性**：按 `message_id` 幂等去重；按会话串行处理；任务创建失败且结果未知时登记「待确认」，后台按标题对账自动绑定，也可在页面手动绑定/忽略；后台轮询（默认 20 秒，可配）跟踪状态变化，按设置推送飞书通知（每次变化 / 仅终态 / 关闭）；历史按保留天数清理；状态持久化（storageDomain 或内置 JSON 存储），Host 重启后会话绑定不丢。
@@ -73,7 +73,7 @@ A DeepSeek Harness plugin that connects **Crewmate** (the WorkBuddy multi-agent 
 - **Task workbench**: search/filter/paginate tasks, inspect summaries, replays, plans and pending `ask_user_question` cards; send follow-ups, interrupt (optionally with a new instruction), cancel or delete.
 - **Feishu intake (standalone)**: uses your dedicated Feishu custom app (App ID + App Secret) over the official SDK long connection. No other plugin (such as dsh-im) is required; installing this plugin alone is enough. Empty user/group whitelists deny everything (fail closed).
 - **One-click access approval**: when an unknown user DMs the bot or mentions it in a group, the request appears in Settings under “Pending access requests”; one click adds the user/group to the whitelist (manual whitelists still supported).
-- **Built-in connection test**: “Test credentials” validates App ID/Secret and shows the bot name; after saving, the real long-connection status or failure reason is displayed. Setup steps and advanced options are collapsed to keep the page simple.
+- **Built-in connection test**: “Test credentials” validates App ID/Secret and shows the bot name; after saving, the real long-connection status or failure reason is displayed. Setup steps and advanced options are collapsed to keep the page simple. LLM provider and model are dropdowns populated from DSH, defaulting to the DSH default model — no manual typing.
 - **Conversation-to-task binding**: a bound task — running or finished — receives follow-ups; only an explicit `/new` unbinds, so ordinary follow-up messages never spawn duplicate tasks.
 - **Local-model intent routing**: the DSH model decides answer vs. status vs. dispatch; it cannot rewrite dispatched content or pick target tasks.
 - **Reliability**: per-`message_id` dedup, per-conversation serialization, reconciliation of unconfirmed task creations, background polling with configurable Feishu notifications, retention-based cleanup, and durable state that survives Host restarts.

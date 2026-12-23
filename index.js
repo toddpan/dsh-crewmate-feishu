@@ -124,6 +124,10 @@ function memoryTable() {
 function normalizeSettings(raw) {
   const s = raw && typeof raw === 'object' ? raw : {};
   const servers = Array.isArray(s.servers) ? s.servers : [];
+  const provider = String(s.provider ?? '').trim();
+  const model = String(s.model ?? '').trim();
+  // Either a complete explicit route or empty (follow the DSH default selection).
+  const llmChoice = provider && model ? { provider, model } : { provider: '', model: '' };
   return {
     servers: servers.map((srv) => ({
       id: String(srv?.id ?? '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '-'),
@@ -135,8 +139,8 @@ function normalizeSettings(raw) {
       allow: Array.isArray(srv?.allow) ? srv.allow.map((t) => String(t).trim()).filter(Boolean) : [],
     })).filter((srv) => srv.id && srv.url),
     primary: String(s.primary ?? ''),
-    provider: String(s.provider ?? ''),
-    model: String(s.model ?? ''),
+    provider: llmChoice.provider,
+    model: llmChoice.model,
     pollSeconds: Number.isFinite(Number(s.pollSeconds)) && Number(s.pollSeconds) >= 5
       ? Number(s.pollSeconds) : 20,
     notify: ['changes', 'final', 'silent'].includes(s.notify) ? s.notify : 'changes',
@@ -693,6 +697,37 @@ export async function apply(ctx, config) {
   async function handleManagement(method, payload, signal) {
     switch (method) {
       case 'info': return buildInfo();
+      case 'llmOptions': {
+        const llm = ctx.get('llm');
+        const providers = llm && typeof llm.listProviders === 'function'
+          ? llm.listProviders().map((p) => ({ id: String(p.id), name: String(p.name || p.id) }))
+          : [];
+        const selection = ctx.get('agentDefaultModel')?.currentSelection?.();
+        return {
+          providers,
+          default: selection?.provider && selection?.model
+            ? { provider: String(selection.provider), model: String(selection.model) }
+            : null,
+        };
+      }
+      case 'llmModels': {
+        const provider = String(payload?.provider ?? '').trim();
+        if (!provider) return { models: [] };
+        const llm = ctx.get('llm');
+        if (!llm || typeof llm.listModels !== 'function') {
+          throw new McpError('宿主未提供模型目录', { code: 'LLM_UNAVAILABLE', definite: true });
+        }
+        try {
+          const models = await llm.listModels(provider);
+          return {
+            models: (Array.isArray(models) ? models : []).map((m) => ({
+              id: String(m.id), name: String(m.name || m.id),
+            })),
+          };
+        } catch (err) {
+          return { models: [], error: String(err?.message || '无法读取该 Provider 的模型列表').slice(0, 200) };
+        }
+      }
       case 'save': return saveSettings(payload?.settings);
       case 'probe': return registry.probe(String(payload?.serverId ?? ''), signal);
       case 'projects': {

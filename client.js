@@ -23,7 +23,11 @@ window.__ModuleLoader__.load({
         name: 'Name', url: 'MCP URL', kind: 'Kind', crew: 'Crewmate', tool: 'Tool server',
         allow: 'Allowed tools (comma separated)', description: 'Notes', token: 'API token',
         tokenSet: 'Configured (leave blank to keep)', clearToken: 'Clear saved token', primary: 'Use as primary Crewmate connection',
-        provider: 'LLM provider (blank = host default)', model: 'LLM model',
+        provider: 'LLM provider', model: 'LLM model',
+        llmDefaultFollow: 'Follow DSH default', llmDefaultMissing: 'DSH default model is not set',
+        llmSelectProvider: 'Select provider', llmSelectModel: 'Select model',
+        llmLoading: 'Loading models…', llmNoModels: 'No models available for this provider',
+        llmModelRequired: 'Please select a model',
         pollSeconds: 'Poll interval (seconds)', notify: 'Feishu notifications', notifyChanges: 'Every change', notifyFinal: 'Final state only', notifySilent: 'Off',
         retentionDays: 'Keep history (days)',
         enabled: 'Enable Feishu bot', serverEnabled: 'Enabled',
@@ -66,7 +70,11 @@ window.__ModuleLoader__.load({
         name: '名称', url: 'MCP 地址', kind: '类型', crew: 'Crewmate', tool: '工具服务',
         allow: '允许的工具（逗号分隔）', description: '备注', token: 'API 令牌',
         tokenSet: '已配置（留空保持不变）', clearToken: '清除已存令牌', primary: '作为主 Crewmate 连接',
-        provider: 'LLM Provider（留空用宿主默认）', model: 'LLM 模型',
+        provider: 'LLM Provider', model: 'LLM 模型',
+        llmDefaultFollow: '跟随 DSH 默认', llmDefaultMissing: 'DSH 默认模型未设置',
+        llmSelectProvider: '选择 Provider', llmSelectModel: '选择模型',
+        llmLoading: '加载模型中…', llmNoModels: '该 Provider 暂无可用模型',
+        llmModelRequired: '请选择模型',
         pollSeconds: '轮询间隔（秒）', notify: '飞书状态通知', notifyChanges: '每次变化', notifyFinal: '仅终态', notifySilent: '不通知',
         retentionDays: '历史保留（天）',
         enabled: '启用飞书机器人', serverEnabled: '启用',
@@ -447,9 +455,63 @@ window.__ModuleLoader__.load({
       const [error, setError] = React.useState('');
       const [busy, setBusy] = React.useState(false);
       const [testing, setTesting] = React.useState(false);
+      const [llmInfo, setLlmInfo] = React.useState({ providers: [], default: null });
+      const [llmModels, setLlmModels] = React.useState([]);
+      const [llmLoading, setLlmLoading] = React.useState(false);
+      const [llmError, setLlmError] = React.useState('');
+      const providerReq = React.useRef(0);
+
+      React.useEffect(() => {
+        let cancelled = false;
+        (async () => {
+          try {
+            const data = await rpc('llmOptions', {});
+            if (cancelled) return;
+            setLlmInfo(data ?? { providers: [], default: null });
+            if (initial.provider) {
+              const req = ++providerReq.current;
+              setLlmLoading(true);
+              try {
+                const res = await rpc('llmModels', { provider: initial.provider });
+                if (cancelled || req !== providerReq.current) return;
+                setLlmModels(res.models ?? []);
+                if (res.error) setLlmError(res.error);
+              } catch (err) {
+                if (!cancelled && req === providerReq.current) setLlmError(err.message);
+              } finally {
+                if (!cancelled && req === providerReq.current) setLlmLoading(false);
+              }
+            }
+          } catch (err) { if (!cancelled) setError(err.message); }
+        })();
+        return () => { cancelled = true; };
+      }, []);
 
       const patchServer = (id, patch) => setServers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
       const toggleFeishu = (patch) => setFeishu((f) => ({ ...f, ...patch }));
+
+      const chooseProvider = async (value) => {
+        const req = ++providerReq.current;
+        setProvider(value);
+        setModel('');
+        setLlmError('');
+        setError('');
+        setNotice('');
+        if (!value) { setLlmModels([]); return; }
+        setLlmLoading(true);
+        try {
+          const res = await rpc('llmModels', { provider: value });
+          if (req !== providerReq.current) return;
+          const list = res.models ?? [];
+          setLlmModels(list);
+          if (res.error) setLlmError(res.error);
+          if (list.length === 1) setModel(list[0].id);
+        } catch (err) {
+          if (req === providerReq.current) setLlmError(err.message);
+        } finally {
+          if (req === providerReq.current) setLlmLoading(false);
+        }
+      };
 
       const buildPayload = () => {
         const users = String(feishu.usersText ?? toLines(feishu.users)).split('\n').map((x) => x.trim()).filter(Boolean);
@@ -460,7 +522,7 @@ window.__ModuleLoader__.load({
             ...(tokens[s.id] ? { token: tokens[s.id] } : {}),
             ...(tokens[`${s.id}__clear`] ? { clearToken: true } : {}),
           })),
-          primary, provider, model,
+          primary, provider, model: provider ? model : '',
           pollSeconds: Number(pollSeconds) || 20,
           notify, retentionDays: Number(retentionDays) || 14,
           feishu: {
@@ -475,6 +537,7 @@ window.__ModuleLoader__.load({
       const save = async () => {
         setBusy(true); setError(''); setNotice('');
         try {
+          if (provider && !model) throw new Error(t('llmModelRequired'));
           const payload = buildPayload();
           const result = await rpc('save', { settings: payload });
           setTokens({}); setSecret('');
@@ -550,6 +613,31 @@ window.__ModuleLoader__.load({
       };
 
       const feishuStatus = info?.feishu ?? {};
+      const defaultLlm = llmInfo.default;
+      const providerChoices = [...(llmInfo.providers ?? [])];
+      if (provider && !providerChoices.some((p) => p.id === provider)) {
+        providerChoices.unshift({ id: provider, name: provider });
+      }
+      const modelChoices = [...(llmModels ?? [])];
+      if (provider && model && !modelChoices.some((m) => m.id === model)) {
+        modelChoices.unshift({ id: model, name: model });
+      }
+      const defaultLlmLabel = defaultLlm
+        ? `${t('llmDefaultFollow')} · ${defaultLlm.provider} / ${defaultLlm.model}`
+        : `${t('llmDefaultFollow')}（${t('llmDefaultMissing')}）`;
+      const modelSelectChildren = provider === ''
+        ? [h('option', { key: 'default', value: '' }, defaultLlm
+          ? `${t('llmDefaultFollow')} · ${defaultLlm.model}`
+          : t('llmDefaultMissing'))]
+        : llmLoading
+          ? [h('option', { key: 'loading', value: '' }, t('llmLoading'))]
+          : modelChoices.length === 0
+            ? [h('option', { key: 'empty', value: '' }, t('llmNoModels'))]
+            : [
+              ...(model ? [] : [h('option', { key: 'pick', value: '', disabled: true }, t('llmSelectModel'))]),
+              ...modelChoices.map((m) => h('option', { key: m.id, value: m.id },
+                m.name === m.id ? m.id : `${m.name}（${m.id}）`)),
+            ];
       const statusTone = feishuStatus.connected
         ? 'var(--dsw-alias-state-success-primary)'
         : (feishu.enabled ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-state-idle-primary)');
@@ -665,9 +753,20 @@ window.__ModuleLoader__.load({
           h('summary', null, t('settingsGeneral')),
           h('div', { className: 'cf-grid', style: { marginTop: 6 } },
             h('span', { className: 'cf-muted' }, t('provider')),
-            h('input', { className: 'cf-input', value: provider, onChange: (e) => setProvider(e.target.value) }),
+            h('select', {
+              className: 'cf-select', value: provider,
+              onChange: (e) => void chooseProvider(e.target.value),
+            },
+            h('option', { value: '' }, defaultLlmLabel),
+            providerChoices.map((p) => h('option', { key: p.id, value: p.id },
+              p.name === p.id ? p.id : `${p.name}（${p.id}）`))),
             h('span', { className: 'cf-muted' }, t('model')),
-            h('input', { className: 'cf-input', value: model, onChange: (e) => setModel(e.target.value) }),
+            h('select', {
+              className: 'cf-select',
+              value: provider === '' ? '' : model,
+              disabled: provider === '' || llmLoading || modelChoices.length === 0,
+              onChange: (e) => setModel(e.target.value),
+            }, modelSelectChildren),
             h('span', { className: 'cf-muted' }, t('pollSeconds')),
             h('input', { className: 'cf-input', type: 'number', min: 5, max: 300, value: pollSeconds, onChange: (e) => setPollSeconds(e.target.value) }),
             h('span', { className: 'cf-muted' }, t('notify')),
@@ -676,7 +775,8 @@ window.__ModuleLoader__.load({
               h('option', { value: 'final' }, t('notifyFinal')),
               h('option', { value: 'silent' }, t('notifySilent'))),
             h('span', { className: 'cf-muted' }, t('retentionDays')),
-            h('input', { className: 'cf-input', type: 'number', min: 1, max: 365, value: retentionDays, onChange: (e) => setRetentionDays(e.target.value) }))),
+            h('input', { className: 'cf-input', type: 'number', min: 1, max: 365, value: retentionDays, onChange: (e) => setRetentionDays(e.target.value) }),
+            llmError ? h('div', { className: 'cf-error', style: { gridColumn: '1 / -1' } }, llmError) : null)),
 
         error ? h('div', { className: 'cf-error' }, error) : null,
         notice ? h('div', { className: 'cf-ok' }, notice) : null,
