@@ -227,8 +227,10 @@ test('crewRead exposes only allow-listed read actions and arguments', async () =
   const fake = makeFetch(baseHandlers(state));
   const registry = new Registry({ servers: SERVERS, getToken: async () => '', fetchImpl: fake.fetch });
 
-  const agents = await registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'list', fields: 'fields', limit: '50' });
+  const agents = await registry.crewRead('crew', 'workbuddy_agent_manage', { action: 'list', fields: ['systemPrompt', 'workDir'], limit: 50 });
   assert.equal(agents.total, 15);
+  assert.equal(calls[0].arguments.fields, 'systemPrompt,workDir');
+  assert.equal(calls[0].arguments.limit, '50');
   const planner = await registry.crewRead('crew', 'workbuddy_planner_manage', { action: 'get' });
   assert.equal(planner.nodes[0].online, true);
 

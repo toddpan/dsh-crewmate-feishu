@@ -310,6 +310,9 @@ export async function apply(ctx, config) {
         try { return (await credentials?.resolve?.('CREWMATE_FEISHU_APP_SECRET'))?.value ?? ''; } catch { return ''; }
       },
       onEvent: onFeishuEvent,
+      onDiagnostic: (entry) => {
+        void audit({ action: entry.action, source: 'feishu', status: 'failed', detail: String(entry.detail ?? '').slice(0, 180) });
+      },
     });
     if (!f.enabled) {
       await feishu.start();
@@ -356,8 +359,12 @@ export async function apply(ctx, config) {
       const cmd = parseCommand(text);
       if (cmd.kind === 'none' && feishu) {
         // Immediate receipt so the user knows the bot received the message while the model routes it.
-        try { await feishu.reply(event, '收到，正在处理…'); }
-        catch { /* ack is best-effort; the conversation flow still runs */ }
+        try {
+          await feishu.reply(event, '收到，正在处理…');
+          await audit({ action: 'feishu.ack', source: 'feishu', status: 'ok', detail: event.messageId });
+        } catch (err) {
+          await audit({ action: 'feishu.ack', source: 'feishu', status: 'failed', detail: `${event.messageId}: ${String(err?.message ?? err).slice(0, 160)}` });
+        }
       }
       await enqueue(key, () => handleConversation(key, event, signal));
       return { accepted: true };
@@ -374,6 +381,7 @@ export async function apply(ctx, config) {
     const server = primaryServer();
     const binding = tables.conversations.get(key);
     const boundTask = binding?.taskId ? tables.tasks.get(binding.taskId) : undefined;
+    let assistantContext;
     try {
       switch (cmd.kind) {
         case 'help':
@@ -431,11 +439,16 @@ export async function apply(ctx, config) {
           const decision = await routeByIntent({ event, key, boundTask, text, signal, server });
           if (decision.kind === 'answer') {
             await reply(event, decision.text);
+            assistantContext = decision.text;
           } else if (decision.kind === 'status') {
-            if (!boundTask) await reply(event, formatStatus(null));
+            if (!boundTask) {
+              assistantContext = formatStatus(null);
+              await reply(event, assistantContext);
+            }
             else {
               const payload = await refreshTask(boundTask, signal);
-              await reply(event, formatStatus(payload ?? boundTask));
+              assistantContext = formatStatus(payload ?? boundTask);
+              await reply(event, assistantContext);
             }
           } else if (decision.kind === 'dispatch') {
             const plan = planDispatch({ hasBinding: Boolean(boundTask), message: decision.message, title: decision.title });
@@ -446,7 +459,9 @@ export async function apply(ctx, config) {
       }
       // persist recent chat + last route for notifications & model context
       const conv = tables.conversations.get(key) ?? { generation: 1, recent: [], updatedAt: 0 };
-      const recent = [...(conv.recent ?? []), { role: 'user', text: String(text).slice(0, 300), at: Date.now() }].slice(-6);
+      const additions = [{ role: 'user', text: String(text).slice(0, 300), at: Date.now() }];
+      if (assistantContext) additions.push({ role: 'assistant', text: String(assistantContext).slice(0, 500), at: Date.now() });
+      const recent = [...(conv.recent ?? []), ...additions].slice(-10);
       await tables.conversations.put(key, { ...conv, lastRoute: event.reply, recent, updatedAt: Date.now() });
       await tables.messages.put(event.messageId, {
         ...(tables.messages.get(event.messageId) ?? { at: Date.now() }),
@@ -480,6 +495,7 @@ export async function apply(ctx, config) {
     if (!provider || !model) {
       return { kind: 'answer', text: '尚未配置本地模型：请在 DSH 设置中选择默认模型，或在本插件设置里填写 Provider/Model。' };
     }
+    await audit({ action: 'intent.start', source: 'intent', status: 'ok', detail: `provider=${provider}; model=${model}; task=${boundTask?.taskId || 'none'}` });
     const conv = tables.conversations.get(key);
     const history = (conv?.recent ?? []).map((h) => ({ role: h.role, text: h.text }));
     const decision = await decide({
@@ -495,6 +511,7 @@ export async function apply(ctx, config) {
       signal,
       audit: (a) => { void audit({ action: a.action, source: 'intent', status: a.status, detail: a.detail }); },
     });
+    await audit({ action: `intent.${decision.kind}`, source: 'intent', status: 'ok', detail: `task=${boundTask?.taskId || 'none'}` });
     return decision;
   }
 
@@ -583,7 +600,8 @@ export async function apply(ctx, config) {
   async function reply(event, text) {
     if (!feishu) throw new FeishuError('飞书未连接，回复未送达', { code: 'NOT_CONNECTED' });
     try {
-      await feishu.reply(event, String(text ?? ''));
+      const result = await feishu.reply(event, String(text ?? ''));
+      if (result?.sent) await audit({ action: 'feishu.reply', source: 'feishu', status: 'ok', detail: result.messageId || event?.messageId || '' });
     } catch (err) {
       await audit({ action: 'feishu.reply', status: 'failed', detail: String(err?.message ?? err) });
       if (err?.code === 'REPLY_UNKNOWN' || err?.code === 'STALE_ROUTE') return; // ambiguous: never resend

@@ -91,6 +91,35 @@ test('answer and status decisions', async () => {
   assert.equal(status.kind, 'status');
 });
 
+test('context challenge instructions explicitly route to an answer using chat history', async () => {
+  const llm = {
+    async *stream(options) {
+      const system = options.messages[0].content[0].text;
+      assert.match(system, /上下文规则/);
+      assert.match(system, /不要把这类话派发成任务/);
+      const context = JSON.parse(options.messages[1].content[0].text);
+      assert.deepEqual(context.recentChat, [
+        { role: 'user', text: '列出平台智能体' },
+        { role: 'assistant', text: '我会先查询 CrewMate 平台。' },
+      ]);
+      assert.equal(context.userMessage, '你没有上下文吗');
+      yield { type: 'text-delta', index: 0, text: '{"kind":"answer","text":"有的，我能看到你刚才让我列出平台智能体。"}' };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  };
+  const out = await decide({
+    llm, provider: 'p', model: 'm', settings: {}, registry: undefined,
+    text: '你没有上下文吗',
+    history: [
+      { role: 'user', text: '列出平台智能体' },
+      { role: 'assistant', text: '我会先查询 CrewMate 平台。' },
+    ],
+    task: { taskId: 'task-1', title: '列出平台智能体', status: 'completed', running: false },
+  });
+  assert.equal(out.kind, 'answer');
+  assert.match(out.text, /刚才让我列出平台智能体/);
+});
+
 test('non-JSON model output degrades to an answer', async () => {
   const out = await decide({
     llm: fakeLlm(['好的，任务正在运行，无需派发。']),

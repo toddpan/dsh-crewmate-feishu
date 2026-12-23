@@ -57,10 +57,10 @@ function makeSdk(overrides = {}) {
     WSClient: class {
       constructor(opts) {
         captured.ws = opts;
-        captured.disconnected = false;
+        captured.closed = false;
       }
       async start() { captured.started = true; captured.ws.onReady?.(); }
-      disconnect() { captured.disconnected = true; }
+      close(args) { captured.closed = true; captured.closeArgs = args; }
     },
   };
   return { sdk, captured };
@@ -167,7 +167,8 @@ test('standalone direct mode: starts WS, normalizes messages, ignores bots and n
   assert.equal(received.length, 1);
 
   await feishu.stop();
-  assert.equal(captured.disconnected, true);
+  assert.equal(captured.closed, true);
+  assert.deepEqual(captured.closeArgs, { force: true });
   assert.equal(feishu.status().connected, false);
 });
 
