@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+npm-debug.log*
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db

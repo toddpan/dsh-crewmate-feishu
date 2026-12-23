@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decide, _internal } from '../lib/intent.js';
+
+function fakeLlm(responses) {
+  let i = 0;
+  return {
+    async *stream() {
+      const response = responses[Math.min(i++, responses.length - 1)];
+      if (response?.throw) { yield { kind: 'error', failure: { message: response.throw } }; return; }
+      yield { kind: 'text-delta', delta: response };
+    },
+  };
+}
+
+const TOOLS_SETTINGS = {
+  servers: [
+    { id: 'srv', label: 'Tools', kind: 'tool', enabled: true, allow: ['search'] },
+  ],
+};
+const stubRegistry = {
+  server: (id) => ({ id }),
+  tools: async () => [
+    { name: 'search', description: 'search stuff', inputSchema: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] }, annotations: { readOnlyHint: true } },
+    { name: 'danger', description: 'writes', annotations: { readOnlyHint: false } },
+    { name: 'unknown', description: 'not in allow list' },
+  ],
+  call: async (id, name, args) => ({ name, args, hits: 3 }),
+};
+
+test('dispatch passes the original text through untouched', async () => {
+  const text = '修复登录页的 bug 并补测试';
+  const out = await decide({
+    llm: fakeLlm(['{"kind":"dispatch","message":"模型试图改写的内容","title":"假标题"}']),
+    provider: 'p', model: 'm', settings: {}, registry: undefined,
+    text, history: [], task: null,
+  });
+  assert.equal(out.kind, 'dispatch');
+  assert.equal(out.message, text, 'model-provided message must be ignored');
+  assert.ok(out.title.length <= 40);
+});
+
+test('answer and status decisions', async () => {
+  const answer = await decide({
+    llm: fakeLlm(['{"kind":"answer","text":"当前任务在跑，预计 5 分钟。"}']),
+    provider: 'p', model: 'm', settings: {}, registry: undefined,
+    text: '现在怎么样了', history: [], task: { taskId: 't1', title: 'x', status: 'running', running: true },
+  });
+  assert.equal(answer.kind, 'answer');
+  assert.match(answer.text, /5 分钟/);
+  const status = await decide({
+    llm: fakeLlm(['```json\n{"kind":"status"}\n```']),
+    provider: 'p', model: 'm', settings: {}, registry: undefined, text: '进度?', history: [], task: null,
+  });
+  assert.equal(status.kind, 'status');
+});
+
+test('non-JSON model output degrades to an answer', async () => {
+  const out = await decide({
+    llm: fakeLlm(['好的，任务正在运行，无需派发。']),
+    provider: 'p', model: 'm', settings: {}, registry: undefined, text: 'hi', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.match(out.text, /任务正在运行/);
+});
+
+test('read-only tool loop: allowed tool is executed, results feed the final decision', async () => {
+  const calls = [];
+  const registry = {
+    ...stubRegistry,
+    call: async (id, name, args) => { calls.push({ id, name, args }); return { answer: '42' }; },
+  };
+  const llm = fakeLlm([
+    '{"kind":"tool","server":"srv","tool":"search","args":{"q":" policies","extra":1}}',
+    '{"kind":"answer","text":"根据查询：42 条结果"}',
+  ]);
+  const out = await decide({
+    llm, provider: 'p', model: 'm', settings: TOOLS_SETTINGS, registry,
+    text: '查一下政策里写了什么', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.match(out.text, /42/);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].name, 'search');
+  assert.equal(calls[0].args.q, ' policies'); // string coercion, undeclared "extra" dropped
+});
+
+test('tool guardrails: disallowed or write tools never execute', async () => {
+  const calls = [];
+  const registry = { ...stubRegistry, call: async (...a) => { calls.push(a); return {}; } };
+  const llm = fakeLlm([
+    '{"kind":"tool","server":"srv","tool":"danger","args":{}}',
+    '{"kind":"answer","text":"改用回答"}',
+  ]);
+  const out = await decide({
+    llm, provider: 'p', model: 'm', settings: TOOLS_SETTINGS, registry, text: 'x', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.equal(calls.length, 0, 'write-annotated tool must not run');
+});
+
+test('tool rounds are bounded', async () => {
+  const registry = stubRegistry;
+  const llm = fakeLlm(['{"kind":"tool","server":"srv","tool":"search","args":{"q":"a"}}']);
+  const out = await decide({
+    llm, provider: 'p', model: 'm', settings: TOOLS_SETTINGS, registry, text: 'x', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.match(out.text, /上限/);
+});
+
+test('llm failures surface with a stable code', async () => {
+  await assert.rejects(() => decide({
+    llm: fakeLlm([{ throw: 'quota' }]),
+    provider: 'p', model: 'm', settings: {}, registry: undefined, text: 'x', history: [], task: null,
+  }), (err) => err.code === 'LLM_FAILED' && /quota/.test(err.message));
+});
+
+test('helpers', () => {
+  assert.deepEqual(_internal.deriveTitle('第一行\n第二行'), '第一行');
+  assert.equal(_internal.extractJson('前缀 {"kind":"status"} 后缀')?.kind, 'status');
+  assert.equal(_internal.extractJson('no json'), undefined);
+  const args = _internal.validateArgs(
+    { type: 'object', properties: { n: { type: 'number' }, b: { type: 'boolean' } }, required: ['n'] },
+    { n: '5', b: 'true', junk: 'x' },
+  );
+  assert.equal(args.n, 5);
+  assert.equal(args.b, true);
+  assert.equal(args.junk, undefined);
+  assert.throws(() => _internal.validateArgs({ required: ['n'], properties: { n: {} } }, {}));
+});

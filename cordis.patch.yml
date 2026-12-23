@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-crewmate-feishu
+      name: dsh-crewmate-feishu
+      config: {}
