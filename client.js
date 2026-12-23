@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
         openConsole: 'Open in Crewmate', copyId: 'Copy ID',
         settingsGeneral: 'Advanced settings', settingsServers: 'Crewmate MCP', settingsFeishu: 'Feishu bot',
         addServer: 'Add another MCP', removeServer: 'Remove', test: 'Test',
+        probeTesting: 'Testing connection…', probeOk: 'Connection OK', probeFail: 'Connection failed', probeTools: 'tools',
         name: 'Name', url: 'MCP URL', kind: 'Kind', crew: 'Crewmate', tool: 'Tool server',
         allow: 'Allowed tools (comma separated)', description: 'Notes', token: 'API token',
         tokenSet: 'Configured (leave blank to keep)', clearToken: 'Clear saved token', primary: 'Use as primary Crewmate connection',
@@ -67,6 +68,7 @@ window.__ModuleLoader__.load({
         openConsole: '在 Crewmate 打开', copyId: '复制 ID',
         settingsGeneral: '高级设置', settingsServers: 'Crewmate MCP', settingsFeishu: '飞书机器人',
         addServer: '再添加一个 MCP', removeServer: '删除', test: '测试',
+        probeTesting: '测试中…', probeOk: '连接成功', probeFail: '连接失败', probeTools: '个工具',
         name: '名称', url: 'MCP 地址', kind: '类型', crew: 'Crewmate', tool: '工具服务',
         allow: '允许的工具（逗号分隔）', description: '备注', token: 'API 令牌',
         tokenSet: '已配置（留空保持不变）', clearToken: '清除已存令牌', primary: '作为主 Crewmate 连接',
@@ -460,6 +462,7 @@ window.__ModuleLoader__.load({
       const [llmLoading, setLlmLoading] = React.useState(false);
       const [llmError, setLlmError] = React.useState('');
       const providerReq = React.useRef(0);
+      const [probeResults, setProbeResults] = React.useState({});
 
       React.useEffect(() => {
         let cancelled = false;
@@ -487,7 +490,16 @@ window.__ModuleLoader__.load({
         return () => { cancelled = true; };
       }, []);
 
-      const patchServer = (id, patch) => setServers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+      const clearProbe = (id) => setProbeResults((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      const patchServer = (id, patch) => {
+        setServers((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+        clearProbe(id);
+      };
       const toggleFeishu = (patch) => setFeishu((f) => ({ ...f, ...patch }));
 
       const chooseProvider = async (value) => {
@@ -568,12 +580,33 @@ window.__ModuleLoader__.load({
         } catch (err) { setError(err.message); } finally { setTesting(false); }
       };
 
-      const probe = async (id) => {
+      const probe = async (s) => {
+        const id = s.id;
         setError(''); setNotice('');
+        setProbeResults((prev) => ({ ...prev, [id]: { state: 'testing', text: t('probeTesting') } }));
         try {
-          const out = await rpc('probe', { serverId: id });
-          setNotice(`${id}: ${out.name} ${out.version} · ${out.tools.length} ✓ · ${out.latencyMs}ms`);
-        } catch (err) { setError(`${id}: ${err.message}`); }
+          const out = await rpc('probe', {
+            serverId: id,
+            server: {
+              id, label: s.label ?? '', url: s.url ?? '', kind: s.kind,
+              description: s.description ?? '', allow: s.allow ?? [],
+            },
+            ...(tokens[id] ? { token: tokens[id] } : {}),
+            ...(tokens[`${id}__clear`] ? { clearToken: true } : {}),
+          });
+          setProbeResults((prev) => ({
+            ...prev,
+            [id]: {
+              state: 'ok',
+              text: `${t('probeOk')}: ${out.name} ${out.version} · ${out.tools.length} ${t('probeTools')} · ${out.latencyMs}ms`,
+            },
+          }));
+        } catch (err) {
+          setProbeResults((prev) => ({
+            ...prev,
+            [id]: { state: 'error', text: `${t('probeFail')}: ${err.message}` },
+          }));
+        }
       };
 
       const crewServer = primary || servers.find((s) => s.kind === 'crew')?.id || '';
@@ -668,12 +701,12 @@ window.__ModuleLoader__.load({
               h('div', { className: 'cf-row' },
                 h('input', {
                   className: 'cf-input', style: { flex: 1, minWidth: 180 }, type: 'password', placeholder: s.hasToken ? t('tokenSet') : '',
-                  value: tokens[s.id] ?? '', onChange: (e) => setTokens((prev) => ({ ...prev, [s.id]: e.target.value })),
+                  value: tokens[s.id] ?? '', onChange: (e) => { setTokens((prev) => ({ ...prev, [s.id]: e.target.value })); clearProbe(s.id); },
                 }),
                 s.hasToken ? h('label', { className: 'cf-row', style: { gap: 4 } },
                   h('input', {
                     type: 'checkbox', checked: tokens[`${s.id}__clear`] === true,
-                    onChange: (e) => setTokens((prev) => ({ ...prev, [`${s.id}__clear`]: e.target.checked })),
+                    onChange: (e) => { setTokens((prev) => ({ ...prev, [`${s.id}__clear`]: e.target.checked })); clearProbe(s.id); },
                   }), t('clearToken')) : null)),
             h('div', { className: 'cf-row' },
               h('label', { className: 'cf-row', style: { gap: 4 } },
@@ -683,8 +716,15 @@ window.__ModuleLoader__.load({
                 h('input', { type: 'radio', name: 'cf-primary', checked: primary === s.id, onChange: () => setPrimary(s.id) }),
                 t('primary')) : null,
               h('span', { style: { flex: 1 } }),
-              h('button', { className: 'cf-btn', onClick: () => void probe(s.id) }, t('test')),
-              h('button', { className: 'cf-btn', 'data-danger': true, onClick: () => { setServers((prev) => prev.filter((x) => x.id !== s.id)); if (primary === s.id) setPrimary(''); } }, t('removeServer'))),
+              h('button', {
+                className: 'cf-btn', disabled: probeResults[s.id]?.state === 'testing',
+                onClick: () => void probe(s),
+              }, probeResults[s.id]?.state === 'testing' ? t('probeTesting') : t('test')),
+              h('button', { className: 'cf-btn', 'data-danger': true, onClick: () => { setServers((prev) => prev.filter((x) => x.id !== s.id)); if (primary === s.id) setPrimary(''); clearProbe(s.id); } }, t('removeServer'))),
+            probeResults[s.id] ? h('div', {
+              className: probeResults[s.id].state === 'error' ? 'cf-error' : probeResults[s.id].state === 'ok' ? 'cf-ok' : 'cf-hint',
+              role: 'status',
+            }, probeResults[s.id].text) : null,
             advanced);
         }),
         h('div', { className: 'cf-row' },

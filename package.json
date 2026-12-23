@@ -1,6 +1,6 @@
 {
   "name": "dsh-crewmate-feishu",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Crewmate (WorkBuddy) task dispatch via MCP with a task workbench page and a Feishu bot that routes chat into tasks",
   "private": true,
   "type": "module",

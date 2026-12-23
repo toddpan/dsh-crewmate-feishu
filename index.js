@@ -40,6 +40,12 @@ export const Config = Schema.object({
 
 const SETTINGS_RECORD_KEY = 'dsh-crewmate-feishu/settings';
 
+/** Credential refs must be POSIX shell identifiers; server ids may contain hyphens. */
+function serverTokenRef(serverId) {
+  const normalized = String(serverId ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  return `CREWMATE_TOKEN_${normalized.toUpperCase()}`;
+}
+
 // ---- durable state schemas (opened through ctx.storageDomain, memory fallback) ----
 const schemas = {
   conversations: z.object({
@@ -257,7 +263,7 @@ export async function apply(ctx, config) {
       signal: abort.signal,
       getToken: async (serverId) => {
         try {
-          const hit = await credentials?.resolve?.(`CREWMATE_TOKEN_${serverId}`);
+          const hit = await credentials?.resolve?.(serverTokenRef(serverId));
           return hit?.value ?? '';
         } catch { return ''; }
       },
@@ -729,7 +735,33 @@ export async function apply(ctx, config) {
         }
       }
       case 'save': return saveSettings(payload?.settings);
-      case 'probe': return registry.probe(String(payload?.serverId ?? ''), signal);
+      case 'probe': {
+        const serverId = String(payload?.serverId ?? '');
+        if (payload?.server && typeof payload.server === 'object') {
+          // Test the draft currently shown in Settings without requiring a prior save.
+          const draft = payload.server;
+          const id = String(draft.id ?? serverId);
+          const draftServer = {
+            id, label: String(draft.label ?? ''), url: String(draft.url ?? ''),
+            enabled: true, kind: draft.kind === 'tool' ? 'tool' : 'crew',
+            description: String(draft.description ?? ''),
+            allow: Array.isArray(draft.allow) ? draft.allow.map(String) : [],
+          };
+          const enteredToken = typeof payload.token === 'string' ? payload.token.trim() : '';
+          const clearToken = payload.clearToken === true;
+          const draftRegistry = new Registry({
+            servers: [draftServer],
+            getToken: async (sid) => {
+              if (enteredToken) return enteredToken;
+              if (clearToken) return '';
+              try { return (await credentials?.resolve?.(serverTokenRef(sid)))?.value ?? ''; } catch { return ''; }
+            },
+          });
+          try { return await draftRegistry.probe(id, signal); }
+          finally { draftRegistry.close(); }
+        }
+        return registry.probe(serverId, signal);
+      }
       case 'projects': {
         const server = registry.server(String(payload?.serverId ?? ''));
         const out = await registry.crew(server.id, 'projects', {}, signal);
@@ -941,7 +973,7 @@ export async function apply(ctx, config) {
     const credentialsInfo = [];
     for (const s of settingsRef.current.servers) {
       let hasToken = false;
-      try { hasToken = (await credentials?.describe?.(`CREWMATE_TOKEN_${s.id}`))?.configured === true; } catch { /* unconfigured */ }
+      try { hasToken = (await credentials?.describe?.(serverTokenRef(s.id)))?.configured === true; } catch { /* unconfigured */ }
       credentialsInfo.push({
         id: s.id, label: s.label, url: s.url, enabled: s.enabled, kind: s.kind,
         description: s.description, allow: s.allow, hasToken,
@@ -1010,7 +1042,7 @@ export async function apply(ctx, config) {
     const next = normalizeSettings(rawSettings);
     // secrets: write/clear credential refs before persisting settings
     for (const s of next.servers) {
-      const ref = `CREWMATE_TOKEN_${s.id}`;
+      const ref = serverTokenRef(s.id);
       const incoming = rawSettings?.servers?.find((x) => String(x?.id) === s.id);
       try {
         if (incoming?.clearToken === true) await credentials?.unset?.(ref);

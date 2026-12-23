@@ -40,7 +40,7 @@ Crewmate 任务与飞书机器人的 DeepSeek Harness 插件：通过 MCP 派发
 1. 安装 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)。
 2. 克隆本仓库，在 DSH 的 **Plugins → Add plugin** 中选择本目录安装（或用 CLI `dsh plugin add <目录>`）。
 3. 打开「Crewmate 任务」→ 设置：
-   - 添加 Crewmate MCP 连接（URL 形如 `https://<host>/mcp`），填 API 令牌，点「测试」，勾选「作为主 Crewmate 连接」；
+   - 添加 Crewmate MCP 连接（URL 形如 `https://<host>/mcp`），填 API 令牌，点「测试」直接测试当前填写内容（无需先保存，结果显示在卡片内），再勾选「作为主 Crewmate 连接」并保存；
    - （可选）再添加其他 MCP，并配置允许的只读工具；
    - 在飞书开放平台创建企业自建应用 → 启用机器人 → 事件订阅选择「使用长连接接收事件」并添加 `im.message.receive_v1` → 发布版本；
    - 回到设置页填写 App ID / App Secret，点「测试凭证」验证，勾选启用并「保存并连接」；
