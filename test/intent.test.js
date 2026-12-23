@@ -7,11 +7,47 @@ function fakeLlm(responses) {
   return {
     async *stream() {
       const response = responses[Math.min(i++, responses.length - 1)];
-      if (response?.throw) { yield { kind: 'error', failure: { message: response.throw } }; return; }
-      yield { kind: 'text-delta', delta: response };
+      if (response?.throw) {
+        yield { type: 'finish', reason: { kind: 'error', failure: { message: response.throw } } };
+        return;
+      }
+      yield { type: 'text-delta', index: 0, text: response };
+      yield { type: 'finish', reason: { kind: 'stop' } };
     },
   };
 }
+
+test('collects real DSH StreamChunks (type/text-delta) and block-end fallback', async () => {
+  const deltaLlm = {
+    async *stream() {
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'text-delta', index: 0, text: '你好' };
+      yield { type: 'reasoning-delta', index: 1, text: '内部思考' };
+      yield { type: 'text-delta', index: 0, text: '，我是机器人' };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '你好，我是机器人' } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  };
+  const out = await decide({
+    llm: deltaLlm, provider: 'p', model: 'm', settings: {}, registry: undefined,
+    text: '在吗', history: [], task: null,
+  });
+  assert.equal(out.kind, 'answer');
+  assert.equal(out.text, '你好，我是机器人');
+
+  const blockOnlyLlm = {
+    async *stream() {
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '{"kind":"answer","text":"在的"}' } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  };
+  const out2 = await decide({
+    llm: blockOnlyLlm, provider: 'p', model: 'm', settings: {}, registry: undefined,
+    text: '在吗', history: [], task: null,
+  });
+  assert.equal(out2.kind, 'answer');
+  assert.equal(out2.text, '在的');
+});
 
 const TOOLS_SETTINGS = {
   servers: [

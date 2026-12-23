@@ -331,6 +331,13 @@ export async function apply(ctx, config) {
       if (tables.messages.get(event.messageId)) return { accepted: true, ignored: 'duplicate' };
       await tables.messages.put(event.messageId, { state: 'processing', action: 'message', at: Date.now() });
       const key = conversationKey(event);
+      const text = stripBotMention(event);
+      const cmd = parseCommand(text);
+      if (cmd.kind === 'none' && feishu) {
+        // Immediate receipt so the user knows the bot received the message while the model routes it.
+        try { await feishu.reply(event, '收到，正在处理…'); }
+        catch { /* ack is best-effort; the conversation flow still runs */ }
+      }
       await enqueue(key, () => handleConversation(key, event, signal));
       return { accepted: true };
     } catch (err) {
