@@ -50,7 +50,7 @@ window.__ModuleLoader__.load({
         accessDm: 'DM user', accessGroup: 'Group', allow: 'Allow', ignore: 'Ignore',
         advanced: 'Advanced options',
         pending: 'Unconfirmed task creation', bind: 'Bind', dismiss: 'Dismiss', pendingHint: 'Pick the task created for this request:',
-        loadFailed: 'Load failed', empty: 'No tasks yet', pagePrev: 'Prev', pageNext: 'Next',
+        loadFailed: 'Load failed', loading: 'Loading…', empty: 'No tasks yet', pagePrev: 'Prev', pageNext: 'Next',
         pickServerFirst: 'Add a Crewmate MCP server first.',
       },
       zh: {
@@ -98,7 +98,7 @@ window.__ModuleLoader__.load({
         accessDm: '私聊用户', accessGroup: '群聊', allow: '允许', ignore: '忽略',
         advanced: '高级选项',
         pending: '待确认的任务创建', bind: '绑定', dismiss: '忽略', pendingHint: '选择该请求对应的任务：',
-        loadFailed: '加载失败', empty: '暂无任务', pagePrev: '上一页', pageNext: '下一页',
+        loadFailed: '加载失败', loading: '加载中…', empty: '暂无任务', pagePrev: '上一页', pageNext: '下一页',
         pickServerFirst: '请先添加一个 Crewmate MCP 连接。',
       },
     };
@@ -463,6 +463,43 @@ window.__ModuleLoader__.load({
       const [llmError, setLlmError] = React.useState('');
       const providerReq = React.useRef(0);
       const [probeResults, setProbeResults] = React.useState({});
+      const syncedSettingsRef = React.useRef('');
+
+      // Sync settings when the authoritative server snapshot changes (e.g. startup config → credential record,
+      // or another tab saved), but never reset fields on ordinary polling refreshes with identical content.
+      React.useEffect(() => {
+        const s = info?.settings;
+        if (!s) return;
+        const sig = JSON.stringify(s);
+        if (syncedSettingsRef.current === sig) return;
+        syncedSettingsRef.current = sig;
+        setServers(s.servers ?? []);
+        setPrimary(s.primary ?? '');
+        setProvider(s.provider ?? '');
+        setModel(s.model ?? '');
+        setPollSeconds(s.pollSeconds ?? 20);
+        setNotify(s.notify ?? 'changes');
+        setRetentionDays(s.retentionDays ?? 14);
+        setFeishu({ ...(s.feishu ?? {}) });
+        setProbeResults({});
+        if (s.provider) {
+          const req = ++providerReq.current;
+          setLlmError('');
+          setLlmLoading(true);
+          rpc('llmModels', { provider: s.provider }).then((res) => {
+            if (req !== providerReq.current) return;
+            setLlmModels(res.models ?? []);
+            if (res.error) setLlmError(res.error);
+          }).catch((err) => {
+            if (req === providerReq.current) setLlmError(err.message);
+          }).finally(() => {
+            if (req === providerReq.current) setLlmLoading(false);
+          });
+        } else {
+          setLlmModels([]);
+          setLlmLoading(false);
+        }
+      }, [info?.settings]);
 
       React.useEffect(() => {
         let cancelled = false;
@@ -911,7 +948,10 @@ window.__ModuleLoader__.load({
               h(TasksTab, { ctx, rpc, t, info, onChanged: () => void refreshInfo(), onOpenSettings: () => setTab('settings') }))
             : null,
           !error && tab === 'settings'
-            ? h('div', { className: 'cf-body' }, h(SettingsTab, { ctx, rpc, t, info, onSaved: () => void refreshInfo() }))
+            ? h('div', { className: 'cf-body' },
+              !info
+                ? h('div', { className: 'cf-hint' }, t('loading'))
+                : h(SettingsTab, { ctx, rpc, t, info, onSaved: () => void refreshInfo() }))
             : null);
       };
     }

@@ -9,6 +9,10 @@ import {
   formatStatus, formatTaskList, formatAck, formatHelp, statusLabel, isTerminal,
 } from './lib/flow.js';
 
+// Wait for the credential store before reading persisted settings; otherwise a
+// startup race can fall back to the stale profile config and later overwrite it.
+export const inject = ['credentials'];
+
 export const Config = Schema.object({
   settings: Schema.object({
     servers: Schema.array(Schema.object({
@@ -313,6 +317,8 @@ export async function apply(ctx, config) {
     }
     try {
       await feishu.start();
+      const st = feishu.status();
+      await audit({ action: 'feishu.start', source: 'host', status: st.connected ? 'ok' : 'pending', detail: st.message });
     } catch (err) {
       await audit({ action: 'feishu.start', status: 'failed', detail: String(err?.message ?? err) });
     }
@@ -321,7 +327,12 @@ export async function apply(ctx, config) {
   async function onFeishuEvent(event, { signal } = {}) {
     try {
       const f = settingsRef.current.feishu;
-      if (!authorized(f, event)) {
+      const allowed = authorized(f, event);
+      await audit({
+        action: 'feishu.inbound', source: 'feishu', status: allowed ? 'ok' : 'denied',
+        detail: `${event?.conversation?.kind || '?'}:${event?.conversation?.id || '?'}`,
+      });
+      if (!allowed) {
         const kind = event?.conversation?.kind;
         const id = kind === 'dm' ? event?.actor?.id : event?.conversation?.id;
         // Record access requests so the administrator can approve them in the settings page
